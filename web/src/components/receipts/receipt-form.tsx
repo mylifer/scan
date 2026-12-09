@@ -3,7 +3,7 @@
 import { getCategoryVisuals } from "@/components/category-badge";
 import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
-import { formatTL, parseAmount, round2 } from "@shared/lib/format";
+import { formatTL, isoToTrDate, parseAmount, round2 } from "@shared/lib/format";
 import {
   emptyForm,
   formWarnings,
@@ -31,7 +31,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, Button, Card, Chip, Input, Label, ListBox, Select, Skeleton, TextArea, toast } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { PageHeader } from "@/components/layout/page-header";
-import { createReceipt, deleteReceipt, getImageUrl, loadCustomCategories, updateReceipt } from "@/lib/receipts";
+import {
+  createReceipt,
+  deleteReceipt,
+  findPossibleDuplicates,
+  getImageUrl,
+  loadCustomCategories,
+  updateReceipt,
+  type MukerrerFis,
+} from "@/lib/receipts";
 import { analyzeReceiptFile } from "@/lib/vision";
 
 interface ReceiptFormProps {
@@ -55,6 +63,8 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
   const [deleting, setDeleting] = useState(false);
   const [categories, setCategories] = useState<readonly Kategori[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
+  /** Kaydetmeden önce bulunan aynı/benzer fişler (onay penceresi) */
+  const [mukerrer, setMukerrer] = useState<MukerrerFis[] | null>(null);
 
   // Özel kategorileri yükle
   useEffect(() => {
@@ -156,17 +166,9 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
 
   const warnings = useMemo(() => formWarnings(form), [form]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errors = validateForm(form);
-    if (errors.length > 0) {
-      toast.danger(errors[0]);
-      return;
-    }
-
+  const save = async (data: ReturnType<typeof fromFormValues>) => {
     setSubmitting(true);
     try {
-      const data = fromFormValues(form);
       if (initialRecord) {
         await updateReceipt(initialRecord, data, photoFile);
         toast.success("Fiş başarıyla güncellendi.");
@@ -180,6 +182,34 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errors = validateForm(form, { kayitliVkn: initialRecord?.vkn });
+    if (errors.length > 0) {
+      toast.danger(errors[0]);
+      return;
+    }
+    const data = fromFormValues(form);
+    // Mükerrer kontrolü: yeni fişte her zaman, düzenlemede yalnız tarih/tutar/fiş no/VKN değiştiyse (mobille aynı)
+    const initial = initialRecord ? recordToData(initialRecord) : null;
+    const keyChanged =
+      !initial ||
+      data.tarih !== initial.tarih ||
+      round2(data.toplamTutar) !== round2(initial.toplamTutar) ||
+      (data.fisNo ?? "") !== (initial.fisNo ?? "") ||
+      (data.vkn ?? "") !== (initial.vkn ?? "");
+    if (keyChanged) {
+      setSubmitting(true);
+      const dups = await findPossibleDuplicates(data, initialRecord?.id);
+      setSubmitting(false);
+      if (dups.length) {
+        setMukerrer(dups);
+        return;
+      }
+    }
+    await save(data);
   };
 
   const handleDelete = async () => {
@@ -628,6 +658,58 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
       </form>
 
       {/* Silme Onay Penceresi */}
+      <AlertDialog.Backdrop isOpen={Boolean(mukerrer)} onOpenChange={(open) => !open && setMukerrer(null)}>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog>
+            {mukerrer?.[0] && (
+              <>
+                <AlertDialog.Header>
+                  <AlertDialog.Heading>
+                    {mukerrer[0].mukerrer === "kesin" ? "Bu fiş zaten kayıtlı" : "Bu fiş zaten kayıtlı olabilir"}
+                  </AlertDialog.Heading>
+                  <p className="text-sm text-muted">
+                    <span className="tabular-nums">
+                      {mukerrer[0].firma_adi} · {isoToTrDate(mukerrer[0].tarih)} · {formatTL(mukerrer[0].toplam_tutar)}
+                      {mukerrer[0].fis_no ? ` · Fiş no ${mukerrer[0].fis_no}` : ""}
+                    </span>
+                    {mukerrer[0].mukerrer === "kesin"
+                      ? " aynı fiş numarası ve tutarla kayıtlı. Aynı fiş iki kez kaydedilirse KDV'si iki kez düşülür."
+                      : `${mukerrer.length > 1 ? ` ve ${mukerrer.length - 1} fiş daha` : ""} aynı tarih ve tutarla kayıtlı.`}
+                  </p>
+                </AlertDialog.Header>
+                <AlertDialog.Footer>
+                  <Button slot="close" variant="tertiary" size="sm">
+                    {mukerrer[0].mukerrer === "kesin" ? "Tamam" : "Vazgeç"}
+                  </Button>
+                  {mukerrer[0].mukerrer === "kesin" ? (
+                    <Button
+                      size="sm"
+                      onPress={() => {
+                        const id = mukerrer[0]!.id;
+                        setMukerrer(null);
+                        router.push(`/fisler/detay/?id=${encodeURIComponent(id)}`);
+                      }}
+                    >
+                      Kayıtlı Fişi Aç
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onPress={() => {
+                        setMukerrer(null);
+                        void save(fromFormValues(form));
+                      }}
+                    >
+                      Yine de Kaydet
+                    </Button>
+                  )}
+                </AlertDialog.Footer>
+              </>
+            )}
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+
       <AlertDialog.Backdrop isOpen={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialog.Container>
           <AlertDialog.Dialog>

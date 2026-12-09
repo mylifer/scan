@@ -3,6 +3,7 @@
 import { allCategories, categoryLabel } from "@shared/lib/categories";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { periodRange, stepPeriod, switchMode, type Period } from "@shared/lib/period";
+import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras";
 import { receiptMatcher } from "@shared/lib/search";
 import { matchesSentFilter, sentDateShort, sentFilterLabel, sentMonthGroups, sentMonthLabel, type SentFilter } from "@shared/lib/sentFilter";
 import { isSent, summarizeReceipts } from "@shared/lib/summary";
@@ -28,7 +29,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Label, SearchField, type Selection, Skeleton, Table, Tabs, toast, ProgressBar, Tag, TagGroup } from "@heroui/react";
+import { Alert, AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Label, SearchField, type Selection, Skeleton, Table, Tabs, toast, ProgressBar, Tag, TagGroup } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { deleteReceipt, listReceipts, loadCustomCategories, markReceiptsSent } from "@/lib/receipts";
 import { exportExcel, exportPackage } from "@/lib/receiptExport";
@@ -49,6 +50,8 @@ export function ReceiptsView() {
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState<Set<string>>(new Set());
   const [sentFilter, setSentFilter] = useState<SentFilter>("all");
+  /** Veri kontrolü: yalnız hatalı VKN'li ya da kesin mükerrer fişleri göster */
+  const [sorunFiltre, setSorunFiltre] = useState<"vkn" | "mukerrer" | null>(null);
   const [sort, setSort] = useState<SortState>({ column: "tarih", dir: "desc" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -76,13 +79,30 @@ export function ReceiptsView() {
   }, []);
 
   const rows = useMemo(() => (loading ? [] : (loaded?.rows ?? [])), [loading, loaded]);
+  // Seçili dönemdeki veri sorunları: kontrol hanesi tutmayan VKN/TCKN ve aynı fişin iki kaydı (KDV'yi iki kez düşürür)
+  const sorunlar = useMemo(() => {
+    const gruplar = findDuplicateGroups(rows);
+    return {
+      vkn: new Set(invalidTaxIdRows(rows).map((r) => r.id)),
+      mukerrer: new Set(gruplar.flat().map((r) => r.id)),
+      grup: gruplar.length,
+    };
+  }, [rows]);
+  // Sorunlar düzeltilince süzgeç kendiliğinden kalkar (boş tablo kalmasın)
+  const aktifSorun = sorunFiltre && sorunlar[sorunFiltre].size > 0 ? sorunFiltre : null;
   const filtered = useMemo(() => {
     const match = receiptMatcher(query);
     return sortRows(
-      rows.filter((r) => match(r) && (catFilter.size === 0 || catFilter.has(r.kategori)) && matchesSentFilter(r, sentFilter)),
+      rows.filter(
+        (r) =>
+          match(r) &&
+          (catFilter.size === 0 || catFilter.has(r.kategori)) &&
+          matchesSentFilter(r, sentFilter) &&
+          (!aktifSorun || sorunlar[aktifSorun].has(r.id)),
+      ),
       sort,
     );
-  }, [rows, query, catFilter, sentFilter, sort]);
+  }, [rows, query, catFilter, sentFilter, sort, aktifSorun, sorunlar]);
   // Gönderim ayları: seçili dönemdeki fişlerin gönderildiği aylar (seçili ay listede yoksa da gösterilir, kaldırılabilsin)
   const sentMonths = useMemo(() => {
     const groups = sentMonthGroups(rows);
@@ -507,6 +527,60 @@ export function ReceiptsView() {
           </Button>
         </div>
       </Card>
+
+      {/* Veri kontrolü: hatalı VKN ve kesin mükerrer fişler */}
+      {!loading && (sorunlar.vkn.size > 0 || sorunlar.mukerrer.size > 0) && (
+        <Alert status="warning">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>Kontrol edilmesi gereken fişler</Alert.Title>
+            <Alert.Description>
+              {sorunlar.mukerrer.size > 0 &&
+                `${sorunlar.grup} fiş iki kez kaydedilmiş görünüyor (aynı tarih, fiş no ve tutar); fazladan kaydı silmezseniz KDV'si iki kez düşülür. `}
+              {sorunlar.vkn.size > 0 &&
+                `${sorunlar.vkn.size} fişte VKN/TCKN geçerli değil; fişle karşılaştırıp düzeltin ya da fişte okunmuyorsa boş bırakın.`}
+            </Alert.Description>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {sorunlar.mukerrer.size > 0 && (
+                <Button
+                  size="sm"
+                  variant={aktifSorun === "mukerrer" ? "primary" : "secondary"}
+                  onPress={() => {
+                    setSorunFiltre((f) => (f === "mukerrer" ? null : "mukerrer"));
+                    resetView();
+                  }}
+                >
+                  Mükerrerler ({sorunlar.mukerrer.size} kayıt)
+                </Button>
+              )}
+              {sorunlar.vkn.size > 0 && (
+                <Button
+                  size="sm"
+                  variant={aktifSorun === "vkn" ? "primary" : "secondary"}
+                  onPress={() => {
+                    setSorunFiltre((f) => (f === "vkn" ? null : "vkn"));
+                    resetView();
+                  }}
+                >
+                  Hatalı VKN ({sorunlar.vkn.size})
+                </Button>
+              )}
+              {aktifSorun && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => {
+                    setSorunFiltre(null);
+                    resetView();
+                  }}
+                >
+                  Tüm Fişleri Göster
+                </Button>
+              )}
+            </div>
+          </Alert.Content>
+        </Alert>
+      )}
 
       {/* Aktif kategori filtreleri (HeroUI TagGroup, X ile kaldırılır) */}
       {catFilter.size > 0 && (

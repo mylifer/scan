@@ -146,7 +146,7 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   await page.locator('input[placeholder="ör. 0045"]').fill('0045');
   await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383668');
   await page.waitForTimeout(300);
-  assert.ok((await page.getByText('VKN geçerli görünmüyor', { exact: false }).count()) >= 1, 'kontrol hanesi uyarısı');
+  assert.ok((await page.getByText('VKN geçerli değil', { exact: false }).count()) >= 1, 'kontrol hanesi uyarısı');
   await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383669');
   await page.locator('input[placeholder="ör. X projesi, müşteri yemeği"]').fill('Proje A, #müşteri');
   await page.locator('textarea[placeholder="Not ekleyin"]').fill('Toplantı için');
@@ -176,6 +176,46 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   assert.ok((await page.getByText('KIRTASİYE DÜNYASI').count()) >= 1, 'etiketle bulunmalı');
   // Not: elle fiş kaydedilip geri dönülünce Expo Router'ın gezinme kuyruğunda React #185 hatası çıkıyor;
   // bu değişiklikten önce de vardı (bkz. "elle fiş ekleme" testi), burada ayrıca sayılmaz
+  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  await close();
+});
+
+test('mükerrer: aynı tarih, fiş no ve tutarlı fiş (VKN girilmese de) kaydedilmez; hatalı VKN kaydı engeller', async (b) => {
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const receipts = [receipt('m1', 'ROSE MARINE', today, 3000, { fis_no: '0046', vkn: '3900383669' })];
+  const { page, backend, errors, close } = await open(b, { receipts });
+  await page.getByText('Elle', { exact: true }).click();
+  await page.waitForTimeout(800);
+  await page.locator('input[placeholder="Firma adı"]').fill('AZAK TURZ.');
+  await page.locator('input[placeholder="0,00"]').nth(0).fill('3000');
+  await page.locator('input[placeholder="0,00"]').nth(2).fill('272,73');
+  await page.locator('input[placeholder="ör. 0045"]').fill('46');
+  // Önce hatalı VKN: kaydedilmez
+  await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383668');
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(800);
+  assert.ok((await page.getByText('VKN geçerli değil', { exact: false }).count()) >= 1, 'kontrol hanesi hatası');
+  assert.equal(backend.db.receipts.length, 1, 'hatalı VKN ile kaydedilmemeli');
+  const tamam = page.getByText('Tamam', { exact: true });
+  if (await tamam.count()) await tamam.last().click();
+  await page.waitForTimeout(300);
+  // VKN boş (fişte okunmuyor): fiş no + tutar aynı olduğu için yine kesin mükerrer
+  await page.locator('input[placeholder="10 ya da 11 hane"]').fill('');
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  assert.ok((await page.getByText('Bu fiş zaten kayıtlı', { exact: true }).count()) >= 1, 'kesin mükerrer uyarısı');
+  assert.equal(await page.getByText('Yine de Kaydet', { exact: true }).count(), 0, 'kesin mükerrerde geçiş yok');
+  assert.equal(backend.db.receipts.length, 1, 'mükerrer kaydedilmemeli');
+  // Fiş no farklıysa ayrı fiş: VKN'siz kaydedilir
+  await page.getByText('Tamam', { exact: true }).last().click();
+  await page.waitForTimeout(400);
+  await page.locator('input[placeholder="ör. 0045"]').fill('47');
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  const saved = backend.db.receipts.find((r) => r.firma_adi === 'AZAK TURZ.');
+  assert.ok(saved, 'farklı fiş no ile kaydedilmeli');
+  assert.equal(saved.vkn ?? null, null);
   assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
   await close();
 });

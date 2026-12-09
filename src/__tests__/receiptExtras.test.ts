@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { cleanFisNo, isLikelyDuplicate, isValidTckn, isValidVkn, parseTags, sameFisNo, taxIdError, taxIdWarning } from '../lib/receiptExtras';
+import {
+  cleanFisNo,
+  duplicateLevel,
+  findDuplicateGroups,
+  invalidTaxIdRows,
+  isLikelyDuplicate,
+  isValidTckn,
+  isValidVkn,
+  parseTags,
+  sameFisNo,
+  taxIdError,
+} from '../lib/receiptExtras';
 
 describe('VKN / TCKN', () => {
   it('geçerli VKN kontrol hanesi tutar (GİB test VKN\'si ve 1234567890)', () => {
@@ -26,9 +37,13 @@ describe('VKN / TCKN', () => {
     assert.match(taxIdError('12ab')!, /rakam/);
     assert.match(taxIdError('12345')!, /10.*11/);
     assert.equal(taxIdError('390 038 3669'), null);
-    assert.equal(taxIdWarning('3900383669'), null);
-    assert.match(taxIdWarning('3900383668')!, /VKN geçerli görünmüyor/);
-    assert.match(taxIdWarning('10000000147')!, /TCKN/);
+    assert.equal(taxIdError('3900383669'), null);
+    assert.equal(taxIdError('10000000146'), null);
+  });
+  it('kontrol hanesi tutmayan VKN/TCKN kaydı engeller; boş VKN serbest', () => {
+    assert.match(taxIdError('3900383668')!, /VKN geçerli değil.*boş bırakın/);
+    assert.match(taxIdError('10000000147')!, /TCKN geçerli değil/);
+    assert.equal(taxIdError('   '), null);
   });
 });
 
@@ -63,5 +78,36 @@ describe('mükerrer fiş', () => {
   it('fiş no yoksa eski kural: aynı tutar', () => {
     assert.ok(isLikelyDuplicate({ toplam_tutar: 99.9 }, { toplam_tutar: 99.9, fis_no: '12' }));
     assert.equal(isLikelyDuplicate({ toplam_tutar: 99.9 }, { toplam_tutar: 99.8 }), false);
+  });
+});
+
+describe('mükerrer derecesi', () => {
+  const a = { toplam_tutar: 3000, fis_no: '0046', vkn: '3900383669' };
+  it('aynı fiş no, tutar ve VKN: kesin', () => assert.equal(duplicateLevel(a, { ...a }), 'kesin'));
+  it('VKN bir tarafta ya da iki tarafta da yoksa fiş no + tutar yeter: kesin', () => {
+    assert.equal(duplicateLevel(a, { ...a, vkn: null }), 'kesin');
+    assert.equal(duplicateLevel({ toplam_tutar: 50, fis_no: '7' }, { toplam_tutar: 50, fis_no: '007' }), 'kesin');
+  });
+  it('aynı VKN ve fiş no, farklı tutar (başka kasa ya da yanlış okuma): olası', () => assert.equal(duplicateLevel(a, { ...a, toplam_tutar: 300 }), 'olasi'));
+  it('fiş no yok, aynı tutar: olası', () => assert.equal(duplicateLevel({ toplam_tutar: 50 }, { toplam_tutar: 50, vkn: '3900383669' }), 'olasi'));
+  it('VKN biçim farkı (boşluk) çelişki sayılmaz', () => assert.equal(duplicateLevel(a, { ...a, vkn: '390 038 3669' }), 'kesin'));
+  it('farklı VKN ya da farklı fiş no: ayrı fiş', () => {
+    assert.equal(duplicateLevel(a, { ...a, vkn: '1234567890' }), null);
+    assert.equal(duplicateLevel(a, { ...a, fis_no: '0047' }), null);
+  });
+});
+
+describe('kayıtlı veride sorunlar', () => {
+  const r = (id: string, extra: Record<string, unknown> = {}) => ({ id, tarih: '2026-10-24', toplam_tutar: 3000, fis_no: '0046', vkn: '3900383669', created_at: id, ...extra });
+  it('kesin mükerrerler aynı tarihte gruplanır, eskiden yeniye', () => {
+    const groups = findDuplicateGroups([r('2'), r('1', { vkn: null }), r('3', { fis_no: '0047' }), r('4', { tarih: '2026-10-25' })]);
+    assert.deepEqual(groups.map((g) => g.map((x) => x.id)), [['1', '2']]);
+  });
+  it('olası eşleşmeler (fiş no yok) gruplanmaz', () => {
+    assert.deepEqual(findDuplicateGroups([r('1', { fis_no: null }), r('2', { fis_no: null })]), []);
+  });
+  it('kontrol hanesi tutmayan VKN/TCKN listelenir, boş VKN listelenmez', () => {
+    const rows = [r('1'), r('2', { vkn: '3900383668' }), r('3', { vkn: null }), r('4', { vkn: '64110356188' })];
+    assert.deepEqual(invalidTaxIdRows(rows).map((x) => x.id), ['2', '4']);
   });
 });

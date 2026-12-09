@@ -1,6 +1,7 @@
 import { receiptImageName, round2, trDateToIso } from "@shared/lib/format";
 import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from "@shared/lib/kdvAy";
 import { setCustomCategories } from "@shared/lib/categories";
+import { duplicateLevel } from "@shared/lib/receiptExtras";
 import { chunks, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from "@shared/services/supabase/receiptRows";
 import type { ReceiptData, ReceiptRecord } from "@shared/types/receipt";
 import { supabase } from "@/lib/supabase";
@@ -102,6 +103,30 @@ function dataColumns(data: ReceiptData) {
     kategori: data.kategori,
     ...extraColumns(data),
   };
+}
+
+export type MukerrerFis = ReceiptRecord & { mukerrer: "kesin" | "olasi" };
+
+/**
+ * Aynı fiş olabilecek kayıtlar (mobildeki findPossibleDuplicates ile aynı kural, @shared/lib/receiptExtras → duplicateLevel).
+ * Kesin eşleşmeler önce gelir. Sorgu başarısız olursa kaydı engellememek için boş döner.
+ */
+export async function findPossibleDuplicates(data: ReceiptData, excludeId?: string): Promise<MukerrerFis[]> {
+  const tarih = trDateToIso(data.tarih);
+  if (!tarih) return [];
+  let query = supabase.from(TABLE).select("*").eq("tarih", tarih).order("created_at", { ascending: false }).limit(200);
+  if (excludeId) query = query.neq("id", excludeId);
+  const { data: rows, error } = await query;
+  if (error) return [];
+  const key = { toplam_tutar: data.toplamTutar, fis_no: data.fisNo, vkn: data.vkn };
+  return (rows ?? [])
+    .map(toRecord)
+    .flatMap((r) => {
+      const mukerrer = duplicateLevel(key, r);
+      return mukerrer ? [{ ...r, mukerrer }] : [];
+    })
+    .sort((a, b) => (a.mukerrer === b.mukerrer ? 0 : a.mukerrer === "kesin" ? -1 : 1))
+    .slice(0, 3);
 }
 
 /** Yeni fiş (isteğe bağlı fotoğrafla). */

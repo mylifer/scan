@@ -1,6 +1,6 @@
 import { amountToInput, normalizeTrDate, parseAmount, todayTr, trDateToIso } from './format';
 import { categoryLabel } from './categories';
-import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError, taxIdWarning } from './receiptExtras';
+import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError } from './receiptExtras';
 import type { FisKalemi, Kategori, ReceiptData, ReceiptField } from '../types/receipt';
 
 /** Formda tutarlar metin olarak tutulur ki kullanıcı "12,5" gibi ara değerler yazabilsin. */
@@ -90,8 +90,12 @@ export function fromFormValues(v: ReceiptFormValues): ReceiptData {
   return data;
 }
 
-/** Kaydetmeden önce kontrol; hata yoksa boş dizi döner. */
-export function validateForm(v: ReceiptFormValues): string[] {
+/**
+ * Kaydetmeden önce kontrol; hata yoksa boş dizi döner.
+ * `kayitliVkn`: düzenlenen fişin kayıtlı VKN'si. VKN'ye dokunulmadıysa kontrol hanesi tutmasa da kayıt engellenmez
+ * (eski fişin başka alanı düzeltilebilsin); formda uyarı olarak görünür. Yeni ya da değiştirilmiş VKN engellenir.
+ */
+export function validateForm(v: ReceiptFormValues, opts: { kayitliVkn?: string | null } = {}): string[] {
   const d = fromFormValues(v);
   const errors: string[] = [];
   if (!d.firmaAdi) errors.push('Firma adı boş olamaz.');
@@ -100,7 +104,9 @@ export function validateForm(v: ReceiptFormValues): string[] {
   if (d.kdvYuzde1 + d.kdvYuzde10 + d.kdvYuzde20 > d.toplamTutar) {
     errors.push('Toplam KDV, toplam tutardan büyük olamaz. TOPLAM ile TOPKDV karışmış olabilir.');
   }
-  const taxError = taxIdError(v.vkn ?? '');
+  const vkn = cleanTaxId(v.vkn ?? '');
+  const dokunulmadi = !!vkn && vkn === cleanTaxId(opts.kayitliVkn ?? '') && (vkn.length === 10 || vkn.length === 11);
+  const taxError = dokunulmadi ? null : taxIdError(v.vkn ?? '');
   if (taxError) errors.push(taxError);
   return errors;
 }
@@ -135,8 +141,10 @@ export function formWarnings(v: ReceiptFormValues, today = new Date()): string[]
     const list = unusual.map((r) => `%${r}`).join(' ve ');
     warnings.push(`${categoryLabel(v.kategori)} fişlerinde ${list} KDV pek görülmez. Tutarın doğru dilime yazıldığını ve kategoriyi kontrol edin.`);
   }
-  const taxWarning = taxIdWarning(v.vkn ?? '');
-  if (taxWarning) warnings.push(taxWarning);
+  // Kontrol hanesi tutmayan VKN yazarken de görünsün (kaydı validateForm engeller); yarım numarada uyarı yok
+  const vknDigits = cleanTaxId(v.vkn ?? '');
+  const taxError = vknDigits.length === 10 || vknDigits.length === 11 ? taxIdError(v.vkn ?? '') : null;
+  if (taxError) warnings.push(taxError);
   return warnings;
 }
 
