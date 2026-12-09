@@ -16,7 +16,7 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
-## 1.57.1 — `HASH`
+## 1.57.1 — `bdeec15`
 - **Toplu taramada bağlantı kopması (mobil):** iPhone'da kısa süreli bağlantı kopmalarında (Wi-Fi/mobil veri geçişi, uygulamanın arka plandan dönmesi) fiş okuma birkaç saniye arayla iki kez daha deneniyor. Bağlantı gerçekten yoksa kuyruk ilk fişte duruyor; önceden kalan her fiş tek tek deneniyor ve hepsi "okunamadı" oluyordu. Hata mesajı artık İngilizce teknik metin yerine "İnternet bağlantısı yok gibi görünüyor".
 - **Yarıda kalan taslak (mobil):** Okuma sırasında uygulama kapanırsa taslak sonsuza dek "taranıyor" olarak dönüp duruyordu; dokunulamıyor ve "Tüm Taslakları Sil" onu atlıyordu. Artık "okunamadı" olarak görünüyor: tekrar taranabiliyor ya da silinebiliyor.
 
