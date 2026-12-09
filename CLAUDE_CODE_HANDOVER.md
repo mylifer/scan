@@ -1,6 +1,6 @@
 # SCAN PROJESİ — CLAUDE CODE DEVİR VE GELİŞTİRME YÖNERGESİ (HANDOVER)
 **Tarih:** 13 Kasım 2026 (ilk sürüm: 1 Kasım 2026)  
-**Güncel Sürüm:** 1.57.0 · Web 1.6.0  
+**Güncel Sürüm:** 1.57.1 · Web 1.6.0  
 **Ana (yayın) dalı:** `claude/pos-receipt-scanner-app-tk3b0z` — Claude Code oturumları kendi dallarında çalışır ve PR ile buraya birleştirir  
 **Canlı Web Yayını:** https://mylifer.github.io/scan/  
 
@@ -82,6 +82,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
   - *Web hata kaydı:* Web paneli de yakalanmamış hataları ve sayfa hatalarını `app_errors`'a yazar (`reportError`, `ErrorReporter`).
 - **1.56.0 · Web 1.5.0:** Fiş kalemleri (009 `receipt_items`): yeni fişlerde tarama sırasında okunur; eski fişler `kalem-doldur` fonksiyonuyla kota sıfırlanmadan önceki saatte okunur; Ayarlar → Fiş Kalemleri'nde model denemesi; fiş detayında kalem listesi. Toplu taramada önerilen saat kotanın gerçek yenilenme saatini (yaz 10:00 / kış 11:00) izler.
 - **1.57.0 · Web 1.6.0:** Kesin mükerrer fiş (aynı tarih, fiş no ve tutar; VKN'ler çelişmiyorsa) kaydedilmez; hatalı kontrol haneli VKN/TCKN kaydı engeller (boş VKN serbest). Web fiş formuna da mükerrer kontrolü eklendi; Fişler sayfası kayıtlı verideki mükerrerleri ve hatalı VKN'leri gösterir.
+- **1.57.1:** Toplu taramada bağlantı hataları (`isNetworkError`, iOS/Supabase mesajları dahil) 3 ve 8 sn arayla yeniden denenir (`withRetry(..., shouldRetry)`), kota/okuma hatası denenmez; kuyruk çalışmıyorken `processing` kalan taslak ekranda `failed` sayılır.
 
 ---
 
@@ -93,7 +94,7 @@ scan/
 │   ├── app/                     # Expo Router dosya tabanlı rotaları
 │   ├── components/              # Mobil bileşenler
 │   ├── lib/                     # Ortak saf TypeScript yardımcıları ve algoritmaları
-│   └── __tests__/               # Kök testleri (Node native test runner, 273 test)
+│   └── __tests__/               # Kök testleri (Node native test runner, 276 test)
 ├── web/                         # YENİ Next.js 16 Masaüstü Web Uygulaması
 │   ├── src/
 │   │   ├── app/                 # Next.js 16 App Router
@@ -173,7 +174,7 @@ GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm
 Herhangi bir görevi tamamlamadan önce kök ve web dizinlerinde kalite kapılarını çalıştırınız:
 
 ```bash
-# 1. Kök testleri (Mobil & ortak kodlar - 273 test):
+# 1. Kök testleri (Mobil & ortak kodlar - 276 test):
 npm test -- --run
 npx expo lint
 npx tsc --noEmit

@@ -16,6 +16,10 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.57.1 — `bdeec15`
+- **Toplu taramada bağlantı kopması (mobil):** iPhone'da kısa süreli bağlantı kopmalarında (Wi-Fi/mobil veri geçişi, uygulamanın arka plandan dönmesi) fiş okuma birkaç saniye arayla iki kez daha deneniyor. Bağlantı gerçekten yoksa kuyruk ilk fişte duruyor; önceden kalan her fiş tek tek deneniyor ve hepsi "okunamadı" oluyordu. Hata mesajı artık İngilizce teknik metin yerine "İnternet bağlantısı yok gibi görünüyor".
+- **Yarıda kalan taslak (mobil):** Okuma sırasında uygulama kapanırsa taslak sonsuza dek "taranıyor" olarak dönüp duruyordu; dokunulamıyor ve "Tüm Taslakları Sil" onu atlıyordu. Artık "okunamadı" olarak görünüyor: tekrar taranabiliyor ya da silinebiliyor.
+
 ## 1.57.0 · Web 1.6.0 — `36bc239`
 - **Aynı fiş iki kez kaydedilemiyor (mobil + web):** Aynı tarih, fiş numarası ve tutarla kayıtlı bir fiş varsa yeni kayıt engelleniyor ve kayıtlı fiş açılabiliyor. Önceden yalnızca uyarı çıkıyor, "Yine de Kaydet" ile geçilebiliyordu; böylece aynı fişin KDV'si iki kez düşülebiliyordu. Fişte VKN okunmuyorsa fiş no ve tutar yeterli. Fiş numarası olmayan, yalnızca tarih ve tutarı aynı fişlerde eskisi gibi sorulur.
 - **Hatalı VKN kaydedilmiyor (mobil + web):** Kontrol hanesi tutmayan VKN/TCKN (çoğu zaman fotoğraftan yanlış okunmuş bir rakam) artık kaydı engelliyor; yazarken de uyarı çıkıyor. Fişte VKN yoksa ya da okunmuyorsa alan boş bırakılabilir. Daha önce kaydedilmiş hatalı VKN'li bir fişin başka bir alanı düzenlenirken VKN'ye dokunulmadıysa kayıt engellenmez, yalnızca uyarı görünür.

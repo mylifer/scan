@@ -1,4 +1,5 @@
 import { errorMessage, isNetworkError } from '../../lib/errors';
+import { withRetry } from '../../lib/retry';
 import { reportError } from '../errorLog';
 import type { ReceiptData, ReceiptDraft } from '../../types/receipt';
 import { DRAFT_WIDTH, prepareAiImage } from '../image/prepareReceiptImages';
@@ -21,6 +22,13 @@ export interface ProcessorState {
 
 /** Ücretsiz planın dakikalık sınırına takılmamak için istekler arası bekleme */
 const PAUSE_MS = 4000;
+
+/**
+ * Kısa bağlantı kopmaları (iOS'ta Wi-Fi/mobil veri geçişi, uygulamanın arka plandan dönmesi) için aynı adım
+ * birkaç saniye arayla yeniden denenir. Yalnız bağlantı hataları: kota/okuma hatası tekrar denenip kota harcanmaz.
+ */
+const NETWORK_RETRY_MS = [3000, 8000] as const;
+const agTekrar = <T>(fn: () => Promise<T>) => withRetry(fn, NETWORK_RETRY_MS, undefined, isNetworkError);
 
 let state: ProcessorState = { running: false, done: 0, total: 0, stoppedReason: null };
 const listeners = new Set<(s: ProcessorState) => void>();
@@ -87,10 +95,13 @@ export async function processDrafts(drafts: ReceiptDraft[], onItemDone?: () => v
       try {
         await updateDraft(d.id, { status: 'processing', error: null });
         emitDraft(d.id, 'processing');
-        const uri = await downloadDraftImage(d.image_path);
+        const uri = await agTekrar(() => downloadDraftImage(d.image_path));
         const image = await prepareAiImage(uri, DRAFT_WIDTH).finally(() => releaseLocal(uri));
-        await waitForSlot();
-        result = (await applyLearnedCategory(await getVisionService().analyzeReceipt(image))).data;
+        const okunan = await agTekrar(async () => {
+          await waitForSlot();
+          return getVisionService().analyzeReceipt(image);
+        });
+        result = (await applyLearnedCategory(okunan)).data;
       } catch (e) {
         await updateDraft(d.id, { status: 'failed', error: errorMessage(e) }).catch(() => {});
         report(d.id, 'failed');

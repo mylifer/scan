@@ -21,3 +21,18 @@ describe('errorMessage', () => {
     assert.ok(!isNetworkError(new Error('JSON parse error')));
   });
 });
+
+describe('bağlantı hatası (iOS ve Supabase mesajları)', () => {
+  it('Edge Function isteği gönderilemedi ve bağlantı koptu mesajları bağlantı hatasıdır', () => {
+    for (const m of [
+      'Fiş okunamadı: Failed to send a request to the Edge Function',
+      'Error: fetch failed: The network connection was lost.',
+      'Could not connect to the server.',
+      'A server with the specified hostname could not be found.',
+    ]) {
+      assert.ok(isNetworkError(new Error(m)), m);
+      assert.match(errorMessage(new Error(m)), /İnternet bağlantısı/);
+    }
+    assert.equal(isNetworkError(new Error('Fiş okunamadı: Günlük kota doldu')), false);
+  });
+});

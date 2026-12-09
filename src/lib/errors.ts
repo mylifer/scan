@@ -2,7 +2,10 @@
  * Teknik hata mesajlarını kullanıcının anlayacağı Türkçeye çevirir.
  * Bilinmeyen hatalar olduğu gibi gösterilir (destek için ipucu olsun diye).
  */
-const NETWORK_RE = /network request failed|failed to fetch|networkerror|load failed|internet connection appears to be offline/;
+// iOS (NSURLError) ve Supabase istemcisinin bağlantı mesajları da dahil: "The network connection was lost",
+// "Failed to send a request to the Edge Function" (FunctionsFetchError), "fetch failed" (undici)
+const NETWORK_RE =
+  /network request failed|failed to fetch|fetch failed|networkerror|load failed|internet connection appears to be offline|network connection was lost|failed to send a request to the edge function|could not connect to the server|hostname could not be found/;
 
 /** Bağlantı kopukluğu mu? (tekrar denemek yerine işi durdurmak için) */
 export function isNetworkError(e: unknown): boolean {
