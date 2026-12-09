@@ -186,7 +186,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errors = validateForm(form);
+    const errors = validateForm(form, { kayitliVkn: initialRecord?.vkn });
     if (errors.length > 0) {
       toast.danger(errors[0]);
       return;

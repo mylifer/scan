@@ -80,4 +80,11 @@ describe('ek alanlar', () => {
     assert.ok(formWarnings({ ...toFormValues(ok), vkn: '3900383668' }).some((w) => w.includes('VKN geçerli değil')));
     assert.ok(!formWarnings({ ...toFormValues(ok), vkn: '39003' }).some((w) => w.includes('VKN')));
   });
+  it('kayıtlı fişin dokunulmamış hatalı VKN’si düzenlemeyi engellemez; değiştirilen VKN engellenir', () => {
+    const v = { ...toFormValues(ok), vkn: '3900383668' };
+    assert.deepEqual(validateForm(v, { kayitliVkn: '3900383668' }), []);
+    assert.ok(formWarnings(v).some((w) => w.includes('VKN geçerli değil')), 'uyarı yine görünür');
+    assert.ok(validateForm({ ...v, vkn: '3900383667' }, { kayitliVkn: '3900383668' }).some((e) => e.includes('VKN geçerli değil')));
+    assert.ok(validateForm(v, { kayitliVkn: null }).some((e) => e.includes('VKN geçerli değil')));
+  });
 });

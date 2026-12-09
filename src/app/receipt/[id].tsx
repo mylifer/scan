@@ -92,7 +92,7 @@ export default function ReceiptDetailScreen() {
   async function save() {
     await runOnce(async () => {
       if (!values || !record) return;
-      const errors = validateForm(values);
+      const errors = validateForm(values, { kayitliVkn: record.vkn });
       if (errors.length) {
         haptics.error();
         showAlert('Lütfen kontrol edin', errors.join('\n'));

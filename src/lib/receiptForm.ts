@@ -90,8 +90,12 @@ export function fromFormValues(v: ReceiptFormValues): ReceiptData {
   return data;
 }
 
-/** Kaydetmeden önce kontrol; hata yoksa boş dizi döner. */
-export function validateForm(v: ReceiptFormValues): string[] {
+/**
+ * Kaydetmeden önce kontrol; hata yoksa boş dizi döner.
+ * `kayitliVkn`: düzenlenen fişin kayıtlı VKN'si. VKN'ye dokunulmadıysa kontrol hanesi tutmasa da kayıt engellenmez
+ * (eski fişin başka alanı düzeltilebilsin); formda uyarı olarak görünür. Yeni ya da değiştirilmiş VKN engellenir.
+ */
+export function validateForm(v: ReceiptFormValues, opts: { kayitliVkn?: string | null } = {}): string[] {
   const d = fromFormValues(v);
   const errors: string[] = [];
   if (!d.firmaAdi) errors.push('Firma adı boş olamaz.');
@@ -100,7 +104,9 @@ export function validateForm(v: ReceiptFormValues): string[] {
   if (d.kdvYuzde1 + d.kdvYuzde10 + d.kdvYuzde20 > d.toplamTutar) {
     errors.push('Toplam KDV, toplam tutardan büyük olamaz. TOPLAM ile TOPKDV karışmış olabilir.');
   }
-  const taxError = taxIdError(v.vkn ?? '');
+  const vkn = cleanTaxId(v.vkn ?? '');
+  const dokunulmadi = !!vkn && vkn === cleanTaxId(opts.kayitliVkn ?? '') && (vkn.length === 10 || vkn.length === 11);
+  const taxError = dokunulmadi ? null : taxIdError(v.vkn ?? '');
   if (taxError) errors.push(taxError);
   return errors;
 }
