@@ -1,6 +1,6 @@
 # SCAN PROJESİ — CLAUDE CODE DEVİR VE GELİŞTİRME YÖNERGESİ (HANDOVER)
 **Tarih:** 13 Kasım 2026 (ilk sürüm: 1 Kasım 2026)  
-**Güncel Sürüm:** 1.56.0 · Web 1.5.0  
+**Güncel Sürüm:** 1.57.0 · Web 1.6.0  
 **Ana (yayın) dalı:** `claude/pos-receipt-scanner-app-tk3b0z` — Claude Code oturumları kendi dallarında çalışır ve PR ile buraya birleştirir  
 **Canlı Web Yayını:** https://mylifer.github.io/scan/  
 
@@ -69,7 +69,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.53.2 · Web 1.0.27 (`c008823`):** KDV sayfaları kalıcı e-Fatura önbelleğiyle aşamalı açılıyor: önce fişler + kayıtlı sonuç (anında), güncel QNB arka planda.
 
 
-### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.56.0 · Web 1.5.0)
+### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.57.0 · Web 1.6.0)
 - **Web 1.1.0 (`953a831`):** Tüm web bileşenleri shadcn/ui'dan HeroUI v3'e taşındı; shadcn, Radix ve sonner kaldırıldı.
 - **Web 1.1.1 (`b07f633`):** HeroUI bileşenlerine verilen özel stiller (cam efekti, tablo başlık arka planı, buton gradyanları, `%2` satır çizgileri) kaldırıldı; bileşenler heroui.com'daki görünümüyle kullanılıyor.
 - **Web 1.2.x (`2e51bac`, `474d760`, `4f41a90`):** Yüzen kenar çubuğu (⌘K arama, ⌘B daraltma), kart/pencere içindeki alanlar `variant="secondary"`, vergi takvimi yeniden düzeni, tam ekran PDF önizleme.
@@ -81,6 +81,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
   - *Bütçe bulutta:* `user_settings` tablosu (008); telefon ve web aynı bütçeyi görür (`src/lib/budgetSync.ts`).
   - *Web hata kaydı:* Web paneli de yakalanmamış hataları ve sayfa hatalarını `app_errors`'a yazar (`reportError`, `ErrorReporter`).
 - **1.56.0 · Web 1.5.0:** Fiş kalemleri (009 `receipt_items`): yeni fişlerde tarama sırasında okunur; eski fişler `kalem-doldur` fonksiyonuyla kota sıfırlanmadan önceki saatte okunur; Ayarlar → Fiş Kalemleri'nde model denemesi; fiş detayında kalem listesi. Toplu taramada önerilen saat kotanın gerçek yenilenme saatini (yaz 10:00 / kış 11:00) izler.
+- **1.57.0 · Web 1.6.0:** Kesin mükerrer fiş (aynı tarih, fiş no ve tutar; VKN'ler çelişmiyorsa) kaydedilmez; hatalı kontrol haneli VKN/TCKN kaydı engeller (boş VKN serbest). Web fiş formuna da mükerrer kontrolü eklendi; Fişler sayfası kayıtlı verideki mükerrerleri ve hatalı VKN'leri gösterir.
 
 ---
 
@@ -92,7 +93,7 @@ scan/
 │   ├── app/                     # Expo Router dosya tabanlı rotaları
 │   ├── components/              # Mobil bileşenler
 │   ├── lib/                     # Ortak saf TypeScript yardımcıları ve algoritmaları
-│   └── __tests__/               # Kök testleri (Node native test runner, 262 test)
+│   └── __tests__/               # Kök testleri (Node native test runner, 273 test)
 ├── web/                         # YENİ Next.js 16 Masaüstü Web Uygulaması
 │   ├── src/
 │   │   ├── app/                 # Next.js 16 App Router
@@ -147,6 +148,7 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
    - Fiş tarihinden önceki bir aya düşülemez: fiş tarihi daha yeniyse kendi ayında kalır (Kasım'da eklenen Kasım fişi → Kasım).
    - KDV ekranları aşamalı yüklenir: önce fişler + kalıcı önbellekteki son e-Fatura sonucu (mobil `kaliciDonemOku`, web `readPersistedDonem`), ardından `kdvVerileriniGetir` (`src/lib/kdvYukle.ts`) ile güncel QNB. QNB süre sınırlıdır (120 sn); alınamazsa kayıtlı sonuç kalır ve uyarı gösterilir. Ekran asla QNB'yi beklerken boş kalmamalı.
    - Veritabanı sorgusu `kdvFisFiltresi` ile mobil (`getKdvReceipts`) ve web (`listReceiptsForKdv`) arasında ortaktır; kesin eleme `fisAyaAitMi` ile yapılır.
+   - **Mükerrer fiş ve VKN (tek kaynak `src/lib/receiptExtras.ts`):** `duplicateLevel` aynı tarihli iki fişi `kesin` (fiş no + tutar aynı, VKN'ler çelişmiyor: biri ya da ikisi boş olabilir), `olasi` (ör. fiş no yok, tutar aynı; ya da VKN + fiş no aynı, tutar farklı) ya da `null` sayar. Kesin mükerrer hiçbir yoldan kaydedilmez (mobil `confirmIfDuplicate`, web `receipt-form.tsx`; toplu onay incelemeye bırakır), olası mükerrer sorulur. Tutar şartı bilerek var: aynı mağazanın farklı kasaları aynı gün aynı fiş numarasını verebilir. `taxIdError` kontrol hanesi tutmayan VKN/TCKN'yi engeller; **VKN boş bırakılabilir** (bazı fişlerde yoktur ya da okunmaz), boş VKN hiçbir yerde hata ya da uyarı değildir. Kayıtlı veri için `findDuplicateGroups` / `invalidTaxIdRows` (web Fişler uyarısı).
    - **Fiş ↔ e-Fatura eşleştirmesi:** Aynı gün, tutar ±5 kuruş ve (ikisinde de varsa) aynı VKN olan fiş sayılmaz, çünkü KDV'si gelen e-Faturada sayılmıştır. Hedef aydan eski tarihli (devreden) fişler için o fişlerin aylarının gelen e-Faturaları da getirilir (`devredenFisAylari` → en fazla 12 ay, `oncekiGelenleriGetir` → 3'erli, süre sınırlı, alınamazsa kalıcı önbellek) ve `kdvAyHesapla`'ya `oncekiGelen` olarak verilir. Bu faturaların KDV'si hedef aya **eklenmez**; yalnızca eşleştirme içindir. Yeni bir KDV ekranı yazarken bu parametreyi atlamayın, yoksa geç gönderilen fişin KDV'si iki kez indirilir.
 4. **Toplu Fiş Ekleme (mobil):** Yüklenemeyen fotoğraflar **asla otomatik silinmez** (`pendingStore.markFailed` yalnızca sayar). Aynı oturumda 2 kez daha denenir (`withRetry`), uygulama öne gelince ve "Tekrar Dene" ile yeniden yüklenir; yalnızca kullanıcı "Vazgeç ve Sil" derse silinir. "Tümünü Onayla" (`lib/bulkApprove.ts`) hatalı, olası mükerrer ve yapay zekânın emin olamadığı (`belirsiz`) fişleri kaydetmez, incelemeye bırakır.
 
@@ -171,7 +173,7 @@ GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm
 Herhangi bir görevi tamamlamadan önce kök ve web dizinlerinde kalite kapılarını çalıştırınız:
 
 ```bash
-# 1. Kök testleri (Mobil & ortak kodlar - 262 test):
+# 1. Kök testleri (Mobil & ortak kodlar - 273 test):
 npm test -- --run
 npx expo lint
 npx tsc --noEmit

@@ -16,6 +16,12 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.57.0 · Web 1.6.0 — `HASH`
+- **Aynı fiş iki kez kaydedilemiyor (mobil + web):** Aynı tarih, fiş numarası ve tutarla kayıtlı bir fiş varsa yeni kayıt engelleniyor ve kayıtlı fiş açılabiliyor. Önceden yalnızca uyarı çıkıyor, "Yine de Kaydet" ile geçilebiliyordu; böylece aynı fişin KDV'si iki kez düşülebiliyordu. Fişte VKN okunmuyorsa fiş no ve tutar yeterli. Fiş numarası olmayan, yalnızca tarih ve tutarı aynı fişlerde eskisi gibi sorulur.
+- **Hatalı VKN kaydedilmiyor (mobil + web):** Kontrol hanesi tutmayan VKN/TCKN (çoğu zaman fotoğraftan yanlış okunmuş bir rakam) artık kaydı engelliyor; yazarken de uyarı çıkıyor. Fişte VKN yoksa ya da okunmuyorsa alan boş bırakılabilir.
+- **Web formu:** Web panelindeki fiş formunda mükerrer kontrolü hiç yoktu; artık telefondaki kuralla aynı.
+- **Kayıtlı veride kontrol (web → Fişler):** Daha önce iki kez kaydedilmiş fişler ve hatalı VKN'li fişler sayfanın üstünde bir uyarıda listeleniyor; düğmeyle yalnız bunlar gösterilip düzeltilebiliyor. Hiçbir kayıt kendiliğinden silinmez ya da değiştirilmez.
+
 ## 1.56.0 · Web 1.5.0 — `069420e`
 - **Fiş kalemleri (mobil + web):** Fişteki ürün ve hizmet satırları (ad, miktar, birim fiyat, KDV oranı, tutar) artık okunuyor ve fiş detayında listeleniyor. Kalem toplamı fiş toplamını tutmuyorsa uyarı çıkıyor.
   - **Yeni fişler:** Kalemler fiş okunurken aynı istekte okunuyor; Gemini kotasından ek bir hak harcanmıyor. Toplu onayda ve formda düzeltme yapılsa da kalemler kaybolmuyor.
