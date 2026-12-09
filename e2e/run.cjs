@@ -730,6 +730,34 @@ test('toplu tarama: galeriden 3 fotoğraf → tara → incele → kaydet', async
   await close();
 });
 
+test('toplu tarama: okunurken yarıda kalan taslak dönüp durmaz; tekrar taranır ya da silinebilir', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [] });
+  await page.getByLabel('Toplu tarama').click();
+  await page.waitForTimeout(1000);
+  const photo = path.join(__dirname, 'fixtures', 'fis.jpg');
+  await page.locator('input[multiple]').setInputFiles([photo, photo]);
+  await page.waitForTimeout(3000);
+  assert.equal(backend.db.receipt_drafts.length, 2);
+  // Uygulama okuma sırasında kapanmış gibi: taslak veritabanında "processing" kalır
+  backend.db.receipt_drafts[0].status = 'processing';
+  await page.goto(APP, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1200);
+  await page.getByLabel('Toplu tarama').click();
+  await page.waitForTimeout(1500);
+  assert.ok((await page.getByText('Şimdi Tara (2)').count()) >= 1, 'yarıda kalan taslak taranabilir sayılmalı');
+  await page.getByText('Tüm Taslakları Sil', { exact: true }).click();
+  await page.waitForTimeout(400);
+  assert.ok((await page.getByText('2 taslak fotoğraf kalıcı olarak silinecek.').count()) >= 1, 'Tümünü Sil yarıda kalanı da kapsamalı');
+  await page.getByText('Vazgeç', { exact: true }).last().click();
+  await page.waitForTimeout(400);
+  await page.getByText(/Şimdi Tara/).click();
+  await page.waitForTimeout(8000);
+  assert.equal(backend.geminiCalls, 2, 'yarıda kalan taslak da okunmalı');
+  assert.ok(backend.db.receipt_drafts.every((d) => d.status === 'ready'));
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('okuma sürerken inceleme: hazır olan fişler sıraya eklenir, sonuncuya kadar beklenir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: [] });
   await page.getByLabel('Toplu tarama').click();

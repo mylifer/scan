@@ -53,3 +53,22 @@ describe('withTimeout', () => {
     await assert.rejects(withTimeout(new Promise(() => {}), 20, 'QNB e-Fatura'), /QNB e-Fatura 0 saniye içinde yanıt vermedi/);
   });
 });
+
+describe('withRetry shouldRetry', () => {
+  it('yeniden denenmeyecek hatada beklemeden fırlatır; denenecek hatada tekrar dener', async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const wait = async (ms: number) => void waits.push(ms);
+    await assert.rejects(
+      withRetry(async () => { calls++; throw new Error('kota'); }, [1, 2], wait, (e) => !String(e).includes('kota')),
+      /kota/,
+    );
+    assert.equal(calls, 1);
+    assert.deepEqual(waits, []);
+    calls = 0;
+    const v = await withRetry(async () => { if (++calls < 3) throw new Error('ağ'); return 'ok'; }, [1, 2], wait, () => true);
+    assert.equal(v, 'ok');
+    assert.deepEqual(waits, [1, 2]);
+  });
+});
+

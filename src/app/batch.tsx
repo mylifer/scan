@@ -2,7 +2,7 @@ import { errorMessage } from '../lib/errors';
 import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AddPhotoButtons, type PickedPhoto } from '../components/AddPhotoButtons';
@@ -42,7 +42,10 @@ const URL_REFRESH_MS = 50 * 60 * 1000;
 
 export default function BatchScreen() {
   const theme = useTheme();
-  const { drafts, loading, notSetUp, error, processor, refresh, run } = useDrafts();
+  const { drafts: rawDrafts, loading, notSetUp, error, processor, refresh, run } = useDrafts();
+  // Okunurken uygulama kapandıysa taslak "okunuyor"da kalır: kuyruk çalışmıyorsa okunamamış sayılır
+  // (dokunulabilir, tekrar taranır, silinir; dönen işaret sonsuza dek kalmaz)
+  const drafts = useMemo(() => yarimKalanlariIsaretle(rawDrafts, processor.running), [rawDrafts, processor.running]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [uploads, setUploads] = useState(getUploadState());
   const [viewer, setViewer] = useState<string | null>(null);
@@ -449,3 +452,12 @@ const styles = StyleSheet.create({
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },
 });
+
+/** Kuyruk çalışmıyorken "okunuyor" görünen taslaklar yarıda kalmıştır */
+function yarimKalanlariIsaretle(list: ReceiptDraft[], running: boolean): ReceiptDraft[] {
+  if (running) return list;
+  return list.map((d) =>
+    d.status === 'processing' ? { ...d, status: 'failed', error: d.error ?? 'Okuma yarıda kaldı (uygulama kapanmış ya da bağlantı kopmuş olabilir). Tekrar tarayın.' } : d,
+  );
+}
+
