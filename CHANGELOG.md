@@ -16,7 +16,7 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
-## 1.58.0 · Web 1.7.0 — `HASH`
+## 1.58.0 · Web 1.7.0 — `d9e0a74`
 - **Mükerrer şüphesinde fotoğraflar yan yana (mobil + web):** Aynı tarih, fiş numarası ve tutarla (ya da fiş no yoksa aynı tarih ve tutarla) kayıtlı bir fiş varsa, yeni fişin ve kayıtlı fişin fotoğrafları yan yana gösteriliyor; dokununca büyüyor. Karar sizde: aynı fişse "Aynı Fiş, Kaydetme", görsel olarak farklıysa "Farklı Fiş, Kaydet". 1.57.0'da aynı fiş numaralı fişler hiç kaydedilemiyordu; farklı iki fiş aynı numarayı taşıyorsa (ör. aynı mağazanın iki kasası) bu yanlış engelliyordu.
 - **Web → Fişler uyarısı:** Aynı tarih, fiş no ve tutarlı fişler "fotoğraflarını karşılaştırın" diye gösteriliyor.
 
