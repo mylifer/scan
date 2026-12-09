@@ -1,6 +1,6 @@
 import { amountToInput, normalizeTrDate, parseAmount, todayTr, trDateToIso } from './format';
 import { categoryLabel } from './categories';
-import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError, taxIdWarning } from './receiptExtras';
+import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError } from './receiptExtras';
 import type { FisKalemi, Kategori, ReceiptData, ReceiptField } from '../types/receipt';
 
 /** Formda tutarlar metin olarak tutulur ki kullanıcı "12,5" gibi ara değerler yazabilsin. */
@@ -135,8 +135,10 @@ export function formWarnings(v: ReceiptFormValues, today = new Date()): string[]
     const list = unusual.map((r) => `%${r}`).join(' ve ');
     warnings.push(`${categoryLabel(v.kategori)} fişlerinde ${list} KDV pek görülmez. Tutarın doğru dilime yazıldığını ve kategoriyi kontrol edin.`);
   }
-  const taxWarning = taxIdWarning(v.vkn ?? '');
-  if (taxWarning) warnings.push(taxWarning);
+  // Kontrol hanesi tutmayan VKN yazarken de görünsün (kaydı validateForm engeller); yarım numarada uyarı yok
+  const vknDigits = cleanTaxId(v.vkn ?? '');
+  const taxError = vknDigits.length === 10 || vknDigits.length === 11 ? taxIdError(v.vkn ?? '') : null;
+  if (taxError) warnings.push(taxError);
   return warnings;
 }
 

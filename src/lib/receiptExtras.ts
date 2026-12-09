@@ -52,22 +52,26 @@ export function isValidTckn(tckn: string): boolean {
   return d[9] === d10 && d[10] === d11;
 }
 
-/** Formdaki VKN/TCKN için: biçim hatası (kaydı engeller) */
+/** VKN (10 hane) ya da TCKN (11 hane) kontrol haneleri tutuyor mu */
+export function isValidTaxId(digits: string): boolean {
+  return digits.length === 10 ? isValidVkn(digits) : digits.length === 11 && isValidTckn(digits);
+}
+
+/**
+ * Formdaki VKN/TCKN için hata (kaydı engeller). Boş alan hata değildir: bazı fişlerde VKN yoktur ya da okunmaz.
+ * Kontrol hanesi tutmayan numara da kaydedilmez: e-Fatura eşleştirmesini ve firma tanımayı bozar.
+ */
 export function taxIdError(value: string): string | null {
   const v = value.trim();
   if (!v) return null;
   if (!/^[\d\s.-]+$/.test(v)) return 'VKN/TCKN yalnızca rakamlardan oluşmalı.';
   const digits = cleanTaxId(v);
-  if (digits.length !== 10 && digits.length !== 11) return 'VKN 10, TCKN 11 haneli olmalı.';
+  if (digits.length !== 10 && digits.length !== 11) return 'VKN 10, TCKN 11 haneli olmalı. Fişte okunmuyorsa alanı boş bırakın.';
+  if (!isValidTaxId(digits)) {
+    const ad = digits.length === 10 ? 'VKN' : 'TCKN';
+    return `${ad} geçerli değil (kontrol hanesi tutmuyor). Rakamları fişle karşılaştırın; fişte ${ad} okunmuyorsa alanı boş bırakın.`;
+  }
   return null;
-}
-
-/** Biçimi doğru ama kontrol hanesi tutmuyorsa uyarı (okuma hatası olabilir; kaydı engellemez) */
-export function taxIdWarning(value: string): string | null {
-  const digits = cleanTaxId(value);
-  if (taxIdError(value) || !digits) return null;
-  const ok = digits.length === 10 ? isValidVkn(digits) : isValidTckn(digits);
-  return ok ? null : `${digits.length === 10 ? 'VKN' : 'TCKN'} geçerli görünmüyor (kontrol hanesi tutmuyor). Rakamları fişle karşılaştırın.`;
 }
 
 /**
@@ -106,16 +110,56 @@ export interface DuplicateKey {
  * - Fiş no yoksa: farklı VKN'ler ayrı firma demektir; aksi hâlde tutar eşitliğine bakılır (eski davranış).
  */
 export function isLikelyDuplicate(a: DuplicateKey, b: DuplicateKey): boolean {
+  return duplicateLevel(a, b) !== null;
+}
+
+/**
+ * Aynı tarihli iki fişin mükerrerlik derecesi:
+ * - `kesin`: fiş no ve tutar aynı, VKN'ler çelişmiyor (biri ya da ikisi boş olabilir). Kayıt engellenir.
+ *   Tutar da aranır: aynı mağazanın farklı kasaları aynı gün aynı fiş numarasını verebilir.
+ * - `olasi`: isLikelyDuplicate kuralına uyuyor ama kesin değil (ör. fiş no yok, yalnız tutar aynı). Uyarılır.
+ * - `null`: ayrı fiş.
+ */
+export function duplicateLevel(a: DuplicateKey, b: DuplicateKey): 'kesin' | 'olasi' | null {
   const sameAmount = round2(a.toplam_tutar) === round2(b.toplam_tutar);
-  const vknA = a.vkn ?? '';
-  const vknB = b.vkn ?? '';
+  const vknA = cleanTaxId(a.vkn ?? '');
+  const vknB = cleanTaxId(b.vkn ?? '');
   const bothVkn = !!vknA && !!vknB;
-  if (bothVkn && vknA !== vknB) return false;
+  if (bothVkn && vknA !== vknB) return null;
   const fisA = a.fis_no ?? '';
   const fisB = b.fis_no ?? '';
   if (fisA && fisB) {
-    if (!sameFisNo(fisA, fisB)) return false;
-    return bothVkn || sameAmount;
+    if (!sameFisNo(fisA, fisB)) return null;
+    if (sameAmount) return 'kesin';
+    return bothVkn ? 'olasi' : null;
   }
-  return sameAmount;
+  return sameAmount ? 'olasi' : null;
+}
+
+/** Kayıtlı fişlerdeki mükerrerlik grupları (aynı tarih + `kesin` eşleşme); her grupta en az 2 fiş, eskiden yeniye */
+export function findDuplicateGroups<T extends DuplicateKey & { id: string; tarih: string; created_at?: string }>(rows: readonly T[]): T[][] {
+  const byDate = new Map<string, T[]>();
+  for (const r of rows) byDate.set(r.tarih, [...(byDate.get(r.tarih) ?? []), r]);
+  const groups: T[][] = [];
+  for (const list of byDate.values()) {
+    const used = new Set<string>();
+    const sorted = [...list].sort((x, y) => (x.created_at ?? '').localeCompare(y.created_at ?? ''));
+    for (const r of sorted) {
+      if (used.has(r.id)) continue;
+      const group = [r, ...sorted.filter((o) => o.id !== r.id && !used.has(o.id) && duplicateLevel(r, o) === 'kesin')];
+      if (group.length > 1) {
+        group.forEach((g) => used.add(g.id));
+        groups.push(group);
+      }
+    }
+  }
+  return groups;
+}
+
+/** Kayıtlı fişlerden VKN/TCKN'si kontrol hanesini tutmayanlar (boş VKN sorun sayılmaz) */
+export function invalidTaxIdRows<T extends { vkn?: string | null }>(rows: readonly T[]): T[] {
+  return rows.filter((r) => {
+    const d = cleanTaxId(r.vkn ?? '');
+    return !!d && !isValidTaxId(d);
+  });
 }

@@ -72,9 +72,12 @@ describe('ek alanlar', () => {
     const d = fromFormValues({ ...toFormValues(ok), fisNo: '  ', vkn: '', notlar: ' ', etiketler: ' , ' });
     assert.deepEqual(d, ok);
   });
-  it('hatalı VKN kaydı engeller, kontrol hanesi tutmayan VKN uyarır', () => {
+  it('hatalı ya da kontrol hanesi tutmayan VKN kaydı engeller; VKN’siz fiş kaydedilir', () => {
     assert.ok(validateForm({ ...toFormValues(ok), vkn: '123' }).some((e) => e.includes('VKN')));
-    assert.ok(formWarnings({ ...toFormValues(ok), vkn: '3900383668' }).some((w) => w.includes('geçerli görünmüyor')));
-    assert.ok(!formWarnings({ ...toFormValues(ok), vkn: '3900383669' }).some((w) => w.includes('VKN')));
+    assert.ok(validateForm({ ...toFormValues(ok), vkn: '3900383668' }).some((e) => e.includes('VKN geçerli değil')));
+    assert.deepEqual(validateForm({ ...toFormValues(ok), vkn: '3900383669' }), []);
+    assert.deepEqual(validateForm({ ...toFormValues(ok), vkn: '' }), []);
+    assert.ok(formWarnings({ ...toFormValues(ok), vkn: '3900383668' }).some((w) => w.includes('VKN geçerli değil')));
+    assert.ok(!formWarnings({ ...toFormValues(ok), vkn: '39003' }).some((w) => w.includes('VKN')));
   });
 });

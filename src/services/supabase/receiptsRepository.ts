@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { receiptImageName, round2, trDateToIso } from '../../lib/format';
-import { isLikelyDuplicate } from '../../lib/receiptExtras';
+import { duplicateLevel } from '../../lib/receiptExtras';
 import { type PeriodSummary, summarizeReceipts } from '../../lib/summary';
 import { learnedCategoryFor } from '../../lib/search';
 import { buildMonthlySeries, type MonthPoint } from '../../lib/trend';
@@ -197,9 +197,9 @@ export async function getCategoryTotals(range: { from: string; to: string }): Pr
 
 /**
  * Aynı fiş olabilecek kayıtlar (mükerrer kayıt uyarısı için): aynı tarihli fişler arasından
- * fiş no / VKN / tutar karşılaştırmasıyla seçilir (bkz. isLikelyDuplicate).
+ * fiş no / VKN / tutar karşılaştırmasıyla seçilir (bkz. duplicateLevel).
  */
-export async function findPossibleDuplicates(data: ReceiptData, excludeId?: string): Promise<ReceiptRecord[]> {
+export async function findPossibleDuplicates(data: ReceiptData, excludeId?: string): Promise<(ReceiptRecord & { mukerrer: 'kesin' | 'olasi' })[]> {
   const tarih = trDateToIso(data.tarih);
   if (!tarih) return [];
   let query = supabase.from(TABLE).select('*').eq('tarih', tarih).order('created_at', { ascending: false }).limit(200);
@@ -207,7 +207,14 @@ export async function findPossibleDuplicates(data: ReceiptData, excludeId?: stri
   const { data: rows, error } = await query;
   if (error) return []; // kontrol başarısızsa kaydı engelleme
   const key = { toplam_tutar: data.toplamTutar, fis_no: data.fisNo, vkn: data.vkn };
-  return (rows ?? []).map(toRecord).filter((r) => isLikelyDuplicate(key, r)).slice(0, 3);
+  return (rows ?? [])
+    .map(toRecord)
+    .flatMap((r) => {
+      const mukerrer = duplicateLevel(key, r);
+      return mukerrer ? [{ ...r, mukerrer }] : [];
+    })
+    .sort((a, b) => (a.mukerrer === b.mukerrer ? 0 : a.mukerrer === 'kesin' ? -1 : 1))
+    .slice(0, 3);
 }
 
 /** Bu VKN/TCKN ile en son kaydedilen fişin firma adı ve kategorisi (karekodda firma adı yok) */
