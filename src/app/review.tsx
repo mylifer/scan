@@ -80,7 +80,7 @@ export default function ReviewScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
-        if (!(await confirmIfDuplicate(data))) return;
+        if (!(await confirmIfDuplicate(data, undefined, photo?.uri ?? null))) return;
         const { record, imageWarning } = await saveReceipt(data, archiveUri.current);
         allowLeave();
         router.replace('/');

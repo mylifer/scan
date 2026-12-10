@@ -180,7 +180,7 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   await close();
 });
 
-test('mükerrer: aynı tarih, fiş no ve tutarlı fiş (VKN girilmese de) kaydedilmez; hatalı VKN kaydı engeller', async (b) => {
+test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşılaştırılır, karar kullanıcının; hatalı VKN kaydı engeller', async (b) => {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const receipts = [receipt('m1', 'ROSE MARINE', today, 3000, { fis_no: '0046', vkn: '3900383669' })];
@@ -200,21 +200,22 @@ test('mükerrer: aynı tarih, fiş no ve tutarlı fiş (VKN girilmese de) kayded
   const tamam = page.getByText('Tamam', { exact: true });
   if (await tamam.count()) await tamam.last().click();
   await page.waitForTimeout(300);
-  // VKN boş (fişte okunmuyor): fiş no + tutar aynı olduğu için yine kesin mükerrer
+  // VKN boş (fişte okunmuyor): fiş no + tutar aynı → iki fişin fotoğrafı yan yana, karar kullanıcının
   await page.locator('input[placeholder="10 ya da 11 hane"]').fill('');
   await page.getByText('Kaydet', { exact: true }).click();
-  await page.waitForTimeout(1200);
-  assert.ok((await page.getByText('Bu fiş zaten kayıtlı', { exact: true }).count()) >= 1, 'kesin mükerrer uyarısı');
-  assert.equal(await page.getByText('Yine de Kaydet', { exact: true }).count(), 0, 'kesin mükerrerde geçiş yok');
-  assert.equal(backend.db.receipts.length, 1, 'mükerrer kaydedilmemeli');
-  // Fiş no farklıysa ayrı fiş: VKN'siz kaydedilir
-  await page.getByText('Tamam', { exact: true }).last().click();
-  await page.waitForTimeout(400);
-  await page.locator('input[placeholder="ör. 0045"]').fill('47');
+  await page.waitForTimeout(1500);
+  assert.ok((await page.getByText('Bu fiş daha önce kaydedilmiş olabilir', { exact: true }).count()) >= 1, 'karşılaştırma penceresi');
+  assert.ok((await page.getByText('Kayıtlı fiş', { exact: true }).count()) >= 1, 'kayıtlı fişin fotoğrafı gösterilmeli');
+  await page.getByText('Aynı Fiş, Kaydetme', { exact: true }).click();
+  await page.waitForTimeout(500);
+  assert.equal(backend.db.receipts.length, 1, 'aynı fiş denince kaydedilmemeli');
+  // Fotoğraflar farklıysa farklı fiştir: kullanıcı kaydeder
   await page.getByText('Kaydet', { exact: true }).click();
   await page.waitForTimeout(1500);
+  await page.getByText('Farklı Fiş, Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1500);
   const saved = backend.db.receipts.find((r) => r.firma_adi === 'AZAK TURZ.');
-  assert.ok(saved, 'farklı fiş no ile kaydedilmeli');
+  assert.ok(saved, 'farklı fiş denince kaydedilmeli');
   assert.equal(saved.vkn ?? null, null);
   assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
   await close();

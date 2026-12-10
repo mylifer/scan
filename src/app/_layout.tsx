@@ -9,6 +9,7 @@ import { AppLockGate } from '../components/AppLockGate';
 import { CategoryPickerHost } from '../components/CategoryPickerHost';
 import { ResetPassword } from '../components/ResetPassword';
 import { ToastHost } from '../components/ToastHost';
+import { DuplicateCompareHost } from '../components/DuplicateCompareHost';
 import { ActionSheetHost } from '../components/ui/ActionSheetHost';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
 import { Button } from '../components/ui/Button';
@@ -182,6 +183,7 @@ export default function RootLayout() {
           </ThemeProvider>
           <ToastHost />
           <ActionSheetHost />
+          <DuplicateCompareHost />
           <CategoryPickerHost />
         </AuthProvider>
       </SafeAreaProvider>

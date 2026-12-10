@@ -131,7 +131,7 @@ export default function BatchReviewScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
-        if (!(await confirmIfDuplicate(data))) return;
+        if (!(await confirmIfDuplicate(data, undefined, imageUrl))) return;
         // Fiş kaydedildi; taslak silinemese bile "Kaydedilemedi" denmemeli (tekrar kaydedip çift kayıt oluşmasın)
         const sonuc = await saveDraftAsReceipt(current, data);
         if (sonuc === 'silinemedi') {

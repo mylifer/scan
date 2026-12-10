@@ -65,6 +65,8 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
   const [analyzing, setAnalyzing] = useState(false);
   /** Kaydetmeden önce bulunan aynı/benzer fişler (onay penceresi) */
   const [mukerrer, setMukerrer] = useState<MukerrerFis[] | null>(null);
+  /** Mükerrer penceresinde kayıtlı fişin fotoğrafı (yeni fişinkiyle yan yana karşılaştırılır) */
+  const [mukerrerFoto, setMukerrerFoto] = useState<string | null>(null);
 
   // Özel kategorileri yükle
   useEffect(() => {
@@ -205,6 +207,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
       const dups = await findPossibleDuplicates(data, initialRecord?.id);
       setSubmitting(false);
       if (dups.length) {
+        setMukerrerFoto(dups[0]!.image_path ? await getImageUrl(dups[0]!.image_path).catch(() => null) : null);
         setMukerrer(dups);
         return;
       }
@@ -659,50 +662,68 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
 
       {/* Silme Onay Penceresi */}
       <AlertDialog.Backdrop isOpen={Boolean(mukerrer)} onOpenChange={(open) => !open && setMukerrer(null)}>
-        <AlertDialog.Container>
+        <AlertDialog.Container size="lg">
           <AlertDialog.Dialog>
             {mukerrer?.[0] && (
               <>
                 <AlertDialog.Header>
-                  <AlertDialog.Heading>
-                    {mukerrer[0].mukerrer === "kesin" ? "Bu fiş zaten kayıtlı" : "Bu fiş zaten kayıtlı olabilir"}
-                  </AlertDialog.Heading>
+                  <AlertDialog.Heading>Bu fiş daha önce kaydedilmiş olabilir</AlertDialog.Heading>
                   <p className="text-sm text-muted">
                     <span className="tabular-nums">
                       {mukerrer[0].firma_adi} · {isoToTrDate(mukerrer[0].tarih)} · {formatTL(mukerrer[0].toplam_tutar)}
                       {mukerrer[0].fis_no ? ` · Fiş no ${mukerrer[0].fis_no}` : ""}
                     </span>
-                    {mukerrer[0].mukerrer === "kesin"
-                      ? " aynı fiş numarası ve tutarla kayıtlı. Aynı fiş iki kez kaydedilirse KDV'si iki kez düşülür."
-                      : `${mukerrer.length > 1 ? ` ve ${mukerrer.length - 1} fiş daha` : ""} aynı tarih ve tutarla kayıtlı.`}
+                    {mukerrer[0].mukerrer === "kesin" ? " aynı fiş numarası ve tutarla kayıtlı." : " aynı tarih ve tutarla kayıtlı."}
+                    {mukerrer.length > 1 ? ` (${mukerrer.length - 1} benzer fiş daha var.)` : ""} Fotoğrafları karşılaştırın: aynı
+                    fişse kaydetmeyin, yoksa KDV&apos;si iki kez düşülür.
                   </p>
                 </AlertDialog.Header>
+                <AlertDialog.Body>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[
+                      { etiket: "Yeni fiş", url: photoFile?.type === "application/pdf" ? null : (previewUrl ?? existingImageUrl), pdf: photoFile?.type === "application/pdf" },
+                      { etiket: "Kayıtlı fiş", url: mukerrerFoto, pdf: false },
+                    ].map(({ etiket, url, pdf }) => (
+                      <div key={etiket} className="flex flex-col gap-1.5">
+                        <span className="text-xs font-medium text-muted">{etiket}</span>
+                        {url ? (
+                          <a href={url} target="_blank" rel="noreferrer" aria-label={`${etiket} fotoğrafını yeni sekmede aç`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element -- imzalı Storage adresi / yerel önizleme */}
+                            <img src={url} alt={etiket} className="h-72 w-full rounded-lg bg-default object-contain" />
+                          </a>
+                        ) : (
+                          <div className="flex h-72 items-center justify-center rounded-lg bg-default text-sm text-muted">
+                            {pdf ? "PDF belge" : "Fotoğraf yok"}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </AlertDialog.Body>
                 <AlertDialog.Footer>
                   <Button slot="close" variant="tertiary" size="sm">
-                    {mukerrer[0].mukerrer === "kesin" ? "Tamam" : "Vazgeç"}
+                    Aynı Fiş, Kaydetme
                   </Button>
-                  {mukerrer[0].mukerrer === "kesin" ? (
-                    <Button
-                      size="sm"
-                      onPress={() => {
-                        const id = mukerrer[0]!.id;
-                        setMukerrer(null);
-                        router.push(`/fisler/detay/?id=${encodeURIComponent(id)}`);
-                      }}
-                    >
-                      Kayıtlı Fişi Aç
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onPress={() => {
-                        setMukerrer(null);
-                        void save(fromFormValues(form));
-                      }}
-                    >
-                      Yine de Kaydet
-                    </Button>
-                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => {
+                      const id = mukerrer[0]!.id;
+                      setMukerrer(null);
+                      router.push(`/fisler/detay/?id=${encodeURIComponent(id)}`);
+                    }}
+                  >
+                    Kayıtlı Fişi Aç
+                  </Button>
+                  <Button
+                    size="sm"
+                    onPress={() => {
+                      setMukerrer(null);
+                      void save(fromFormValues(form));
+                    }}
+                  >
+                    Farklı Fiş, Kaydet
+                  </Button>
                 </AlertDialog.Footer>
               </>
             )}

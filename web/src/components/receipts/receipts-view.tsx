@@ -536,7 +536,7 @@ export function ReceiptsView() {
             <Alert.Title>Kontrol edilmesi gereken fişler</Alert.Title>
             <Alert.Description>
               {sorunlar.mukerrer.size > 0 &&
-                `${sorunlar.grup} fiş iki kez kaydedilmiş görünüyor (aynı tarih, fiş no ve tutar); fazladan kaydı silmezseniz KDV'si iki kez düşülür. `}
+                `${sorunlar.grup} grup fiş aynı tarih, fiş no ve tutarla kayıtlı. Fotoğraflarını karşılaştırın: aynı fişse fazladan kaydı silin, yoksa KDV'si iki kez düşülür. `}
               {sorunlar.vkn.size > 0 &&
                 `${sorunlar.vkn.size} fişte VKN/TCKN geçerli değil; fişle karşılaştırıp düzeltin ya da fişte okunmuyorsa boş bırakın.`}
             </Alert.Description>

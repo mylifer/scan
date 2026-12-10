@@ -105,7 +105,7 @@ export default function ReceiptDetailScreen() {
         const keyChanged =
           !!initial &&
           (values.tarih !== initial.tarih || values.toplamTutar !== initial.toplamTutar || values.fisNo !== initial.fisNo || values.vkn !== initial.vkn);
-        if (keyChanged && !(await confirmIfDuplicate(data, record.id))) return;
+        if (keyChanged && !(await confirmIfDuplicate(data, record.id, imageUrl))) return;
         await updateReceipt(record.id, data);
         // Muhasebeciye gönderilmiş fişin tutarı/tarihi değiştiyse: düzeltilmiş hâli de gönderilsin mi?
         const amountsChanged =
