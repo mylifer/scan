@@ -71,6 +71,8 @@ export interface ListRowProps {
   children?: ReactNode;
   isLast?: boolean;
   disabled?: boolean;
+  /** Başlık ve alt başlık kesilmez, gerekirse birkaç satıra yayılır */
+  cokSatir?: boolean;
 }
 
 export function ListRow({
@@ -87,6 +89,7 @@ export function ListRow({
   children,
   isLast,
   disabled,
+  cokSatir,
 }: ListRowProps) {
   const theme = useTheme();
   const st = useShadcnTheme();
@@ -100,11 +103,11 @@ export function ListRow({
       <View style={[styles.row, { minHeight: subtitle ? 58 : 44 }]}>
         {icon && <IconTile {...icon} />}
         <View style={{ flex: 1, paddingVertical: 10 }}>
-          <Text style={[t.body, wide && styles.titleWide, { color: disabled ? (wide ? st.mutedForeground : theme.tertiaryLabel) : titleColor }]} numberOfLines={1}>
+          <Text style={[t.body, wide && styles.titleWide, { color: disabled ? (wide ? st.mutedForeground : theme.tertiaryLabel) : titleColor }]} numberOfLines={cokSatir ? undefined : 1}>
             {title}
           </Text>
           {subtitle && (
-            <Text style={[t.subhead, wide && styles.subtitleWide, { color: wide ? st.mutedForeground : theme.secondaryLabel, marginTop: 1 }]} numberOfLines={1}>
+            <Text style={[t.subhead, wide && styles.subtitleWide, { color: wide ? st.mutedForeground : theme.secondaryLabel, marginTop: 1 }]} numberOfLines={cokSatir ? undefined : 1}>
               {subtitle}
             </Text>
           )}

@@ -86,6 +86,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.58.0 · Web 1.7.0:** Mükerrer şüphesinde iki fişin fotoğrafı yan yana; kesin mükerrer de kullanıcı "Farklı Fiş, Kaydet" derse kaydedilir.
 - **1.59.0 · Web 1.8.0:** Beyannameden devreden KDV (`src/lib/devredenKdv.ts`, 010 `user_extras`); KDV indirim süresi sınırı; geç gönderilen fişlerin etiketi "Ocak tarihli fişler"; Ba-Bs takvimden kaldırıldı; haftalık veritabanı kopyası (`yedek.anlik`) ve 30 günlük yedek hatırlatması; yeni üye kaydı kapalı; web paneli için tarayıcı testleri (`e2e/web.cjs`).
 - **1.60.0 · Web 1.9.0:** Fiş işaretleri (`src/lib/fisIsareti.ts`): "Faaliyet dışı" yalnız hatırlatma, "KDV'ye dahil değil" KDV hesabı dışında. Ayrı sütun yok; `etiketler` içindeki iki özel etiket (yedek, çöp kutusu ve arama kendiliğinden çalışır). Mobil testler parçalı çalışabilir: `E2E_PARCA=1/4 node e2e/run.cjs`.
+- **1.61.0 · Web 1.10.0:** Otomatik faaliyet kontrolü (011): kullanıcı faaliyetini Ayarlar'a yazar; okunan fişler, fiş kalemleri ve gelen e-Faturalar kendiliğinden "faaliyet dışı" / "kısmen faaliyet dışı" işaretlenir (ayrıntı: bölüm C, Fiş kalemleri).
 
 ---
 
@@ -117,13 +118,13 @@ scan/
 │   │   ├── components/          # HeroUI tabanlı sayfa bileşenleri (components/ui yok)
 │   │   └── lib/                 # Web veri katmanı (13 test dosyası, 56 Vitest testi)
 ├── supabase/
-│   ├── migrations/              # 001–010 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
+│   ├── migrations/              # 001–011 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
 │   └── functions/               # analyze-receipt (Gemini), qnb-efatura (QNB SOAP + UBL KDV tamamlama),
 │                                # kalem-doldur (eski fiş kalemleri), _shared/kalemler.ts (uygulamayla ortak)
 ├── .github/workflows/
 │   ├── deploy-web.yml           # Web uygulamasını GitHub Pages'e derleyip yayınlayan iş akışı
 │   ├── ios.yml                  # iOS: EAS Update / TestFlight derleme
-│   ├── db-migrate.yml           # Veritabanı kurulumlarını (en son 010) Supabase'e uygular
+│   ├── db-migrate.yml           # Veritabanı kurulumlarını (en son 011) Supabase'e uygular
 │   ├── supabase-functions.yml   # Supabase fonksiyonlarını yayınlar
 │   ├── e2e.yml / smoke-test.yml # Tarayıcı testleri (PR'larda)
 │   └── guvenlik.yml             # npm audit (kilit dosyası değişince + haftalık)
@@ -168,6 +169,7 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
    - **Eski fişler:** `kalem-doldur` fonksiyonu (`--no-verify-jwt`; kimlik doğrulaması içeride). pg_cron 06:00–07:59 UTC arası 5 dakikada bir `x-kalem-cron` başlığıyla çağırır (gizli değer Vault'ta `kalem_cron_secret`, `kalem_cron_dogrula` ile doğrulanır). Fonksiyon yalnızca **Pasifik 23:00–23:55** (kota sıfırlanmadan önceki saat) çalışır, yalnızca Flash modelleri, model başına 12,5 sn aralık (dakikada 5), çağrı başına en fazla ~140 sn (Gemini isteği 40 sn, fotoğraf 15 sn sınırlı; aşılırsa fiş sıraya döner). 429/5xx'te fiş sıraya döner, model o çağrıda bırakılır. Fişler `isleniyor` ile kilitlenir (10 dk sonra yeniden alınır), 3 başarısız denemede `okunamadi`.
    - **Deneme:** Oturumlu kullanıcı `{deneme: true, model, adet≤20}`; web Ayarlar → Fiş Kalemleri (`kalemDenemesiYap` istenen sayıya ulaşana kadar art arda çağırır). Kalite ölçüsü `kalemlerTutarli` (kalem toplamı fiş toplamının ±%1'i).
    - Fişin tutar/KDV alanlarına **asla** dokunulmaz. Fotoğraf değişince `kalemleriSifirla` eski kalemleri siler; çöpten/yedekten geri yüklenen fişin kalemleri yoktur, `kalem_durumu` boş gelir ve yeniden okunur.
+   - **Faaliyet kontrolü (011):** `user_extras.faaliyet` doluysa çalışır; kural ve şemalar `supabase/functions/_shared/faaliyet.ts`. Fişler okuma isteğinin içinde kontrol edilir (`receipt_items.faaliyet_disi` + kaydetmeden önce konan etiket); gelen e-Faturalar 8'erli gruplarla `qnb-efatura` `islem: 'faaliyet'` üzerinden bir kez kontrol edilir, karar `efatura_isaretleri` tablosunda durur (`kaynak: 'elle'` olanlar değişmez). Faaliyet değişince otomatik kararlar silinip yeniden verilir. Oturum başına en çok 120 fatura; hata olursa durur, sonraki açılışta sürer. Yapay zekâya yalnızca satıcı adı ve ürün adları gider. Elle ya da karekodla girilen fişler kontrol edilmez.
 4. **Yedek (010):** Her pazar 04:17'de `yedek.al()` (pg_cron) fiş kayıtlarını dışarıya kapalı `yedek.anlik` tablosuna jsonb olarak kopyalar, son 12 kopya kalır; fotoğraf içermez ve aynı Supabase projesinde durur. Proje dışı yedek ZIP'tir: `user_extras.son_yedek_at` 30 günden eskiyse mobil ana sayfa ve web Fişler hatırlatır; fotoğrafı eksik yedek "alındı" sayılmaz.
    Kopyadan geri alma (SQL Editor; önce `select id, alindi_at, fis_adedi from yedek.anlik order by id desc`; var olan fişlere dokunmaz):
    ```sql

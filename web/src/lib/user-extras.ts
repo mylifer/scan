@@ -1,6 +1,6 @@
 "use client";
 
-import { type DevredenKayit, devredenYaz, extrasOku, type UserExtras, yedekAlindiYaz } from "@shared/lib/userExtras";
+import { type DevredenKayit, devredenYaz, extrasOku, faaliyetYaz, okumaIcinFaaliyet, type UserExtras, yedekAlindiYaz } from "@shared/lib/userExtras";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 
@@ -12,6 +12,21 @@ export async function saveDevredenKdv(kayit: DevredenKayit | null): Promise<void
   const uid = await kullaniciId();
   if (!uid) throw new Error("Oturum bulunamadı. Yeniden giriş yapın.");
   await devredenYaz(supabase, uid, kayit);
+}
+
+/** Fiş okunurken ve e-Faturalar kontrol edilirken kullanılan faaliyet; yoksa ya da alınamazsa null */
+export function getFaaliyet(): Promise<string | null> {
+  return okumaIcinFaaliyet(async () => {
+    const uid = await kullaniciId();
+    return uid ? extrasOku(supabase, uid) : null;
+  });
+}
+
+/** Faaliyeti yazar; ekranlar bunu e-Fatura işaretlerini de yenileyen saveFaaliyet (fatura-isaretleri) ile çağırır */
+export async function writeFaaliyet(faaliyet: string | null): Promise<void> {
+  const uid = await kullaniciId();
+  if (!uid) throw new Error("Oturum bulunamadı. Yeniden giriş yapın.");
+  await faaliyetYaz(supabase, uid, faaliyet);
 }
 
 /** Tam yedek indirildi. Kurulum (010) yoksa ya da bağlantı koptuysa sessizce geçilir (dosya zaten indi). */

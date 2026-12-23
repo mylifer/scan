@@ -51,6 +51,22 @@ const thisMonth = () => [
   receipt('d', 'ESKİ AY FİRMASI', isoDate(-2, 5), 77),
 ];
 
+/** Faaliyet kontrolü: iki gelen fatura (biri tümüyle, biri kısmen ilgisiz); islem'e göre yanıtlayan sahte QNB */
+const faaliyetEfatura = (kontroller) => (body) => {
+  const fatura = (ettn, unvan, kdv) => ({ ettn, belgeNo: ettn, tarih: body.baslangic, unvan, vkn: '1234567890', tutar: kdv * 6, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv, matrah: kdv * 5 });
+  if (body.islem === 'faaliyet') {
+    kontroller.push(body);
+    const karar = { gomlek: [true, [0]], karma: [false, [1]], kagit: [false, []] };
+    return { body: { kararlar: body.ettnler.map((e) => ({ ettn: e, faaliyetDisi: karar[e.toLowerCase()][0], kalemler: karar[e.toLowerCase()][1] })) } };
+  }
+  if (body.islem === 'detay') {
+    const kalem = (ad) => ({ ad, miktar: 1, birim: 'Adet', birimFiyat: 100, tutar: 100, kdvOrani: 20, kdvTutari: 20 });
+    return { body: { detay: { belgeNo: body.ettn, tarih: '2026-12-01', tip: 'SATIS', profil: 'TEMELFATURA', saticiUnvan: 'SATICI A.Ş.', saticiVkn: '1', aliciUnvan: 'ALICI', aliciVkn: '2', paraBirimi: 'TRY', kalemler: [kalem('PİL'), kalem('OYUNCAK AYI')], kdvler: [{ oran: 20, matrah: 200, tutar: 40 }], araToplam: 200, iskonto: 0, kdvToplam: 40, odenecek: 240, notlar: [] } } };
+  }
+  return { body: { faturalar: body.yon === 'gelen' ? [fatura('GOMLEK', 'GÖMLEKÇİ A.Ş.', 200), fatura('KARMA', 'KARMA LTD. ŞTİ.', 40), fatura('KAGIT', 'KÂĞITÇI A.Ş.', 20)] : [] } };
+};
+const FAALIYET = '561101 Lokanta faaliyetleri';
+
 test('ana sayfa bu ayın fişlerini ve toplamını gösterir', async (b) => {
   const { page, errors, close } = await open(b, { receipts: thisMonth() });
   let text = await page.locator('body').innerText();
@@ -296,6 +312,54 @@ test('KDV: son beyannameden devreden tutar girilir, aradaki ay zincirlenir', asy
   const text = await page.locator('body').innerText();
   // Geçen ay: 700 − 5.000 → 4.300 devreder; bu ay: 700 − 4.300 → 3.600 sonraki aya
   assert.ok(text.includes('−₺4.300,00') && text.includes('₺3.600,00'), text);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('faaliyet: ayarlarda yazılır; okunan fiş ve gelen e-Faturalar kendiliğinden işaretlenir', async (b) => {
+  const kontroller = [];
+  const bugun = isoDate(0, 1).split('-').reverse().join('.');
+  const { page, backend, errors, close } = await open(b, {
+    receipts: [], extras: [], tables: { efatura_isaretleri: [], receipt_items: [] }, efatura: faaliyetEfatura(kontroller),
+    gemini: () => ({ firmaAdi: 'KARMA MAĞAZA', tarih: bugun, toplamTutar: 100, kdvYuzde1: 0, kdvYuzde10: 0, kdvYuzde20: 16.67, kategori: 'market', faaliyetDisi: false,
+      kalemler: [{ ad: 'GÖMLEK', miktar: 1, birim: 'ADET', birimFiyat: 60, tutar: 60, kdvOrani: 20, faaliyetDisi: true }, { ad: 'PİL', miktar: 1, birim: 'ADET', birimFiyat: 40, tutar: 40, kdvOrani: 20, faaliyetDisi: false }] }),
+  });
+  await page.getByRole('tab', { name: /Ayarlar/ }).click();
+  await page.getByText('Faaliyetim', { exact: true }).click();
+  await page.waitForTimeout(800);
+  await page.getByRole('textbox', { name: 'Faaliyet' }).fill(FAALIYET);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-ayar.png` });
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  assert.equal(backend.db.user_extras[0].faaliyet, FAALIYET);
+
+  // e-Faturalar: üç fatura tek istekte sorulur, sonuç saklanır
+  await page.getByRole('tab', { name: /e-Faturalar/ }).click();
+  await page.getByText(/1 gelen e-Fatura faaliyet dışı görünüyor/).waitFor({ timeout: 10_000 });
+  assert.deepEqual(kontroller.map((k) => [k.ettnler, k.faaliyet]), [[['GOMLEK', 'KARMA', 'KAGIT'], FAALIYET]]);
+  assert.equal(backend.db.efatura_isaretleri.length, 3);
+  assert.equal(await page.getByText(/^Faaliyet dışı · /).count(), 1);
+  assert.equal(await page.getByText(/^Kısmen faaliyet dışı · /).count(), 1);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-efatura.png` });
+
+  // KDV: not görünür, tutar değişmez
+  await page.getByRole('tab', { name: /KDV/ }).click();
+  await page.getByText(/1 gelen e-Fatura faaliyet dışı görünüyor \(KDV ₺200,00\)/).last().waitFor({ timeout: 10_000 });
+  assert.ok((await page.locator('body').innerText()).includes('₺260,00'), 'gelen e-Fatura KDV\'si tam sayılmalı');
+
+  // Fiş okuma: kısmen etiketi formda görünür, kalem işaretiyle kaydedilir
+  await page.getByRole('tab', { name: /Fişler/ }).click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Çoklu', { exact: true }).click()]);
+  await chooser.setFiles([path.join(__dirname, 'fixtures', 'fis.jpg')]);
+  await page.locator('input[value="kısmen faaliyet dışı"]').waitFor({ timeout: 20_000 });
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1800);
+  assert.deepEqual(backend.db.receipts[0].etiketler, ['kısmen faaliyet dışı']);
+  assert.deepEqual(backend.db.receipt_items.map((k) => k.faaliyet_disi), [true, false]);
+  await page.getByText(/^Kısmen faaliyet dışı · .*KDV ₺16,67$/).first().waitFor({ timeout: 10_000 });
+  await page.getByText('KARMA MAĞAZA').first().click();
+  await page.getByText(/Faaliyet dışı görünen 1 kalemin toplamı ₺60,00/).waitFor({ timeout: 10_000 });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-fis.png`, fullPage: true });
   assert.deepEqual(errors, []);
   await close();
 });

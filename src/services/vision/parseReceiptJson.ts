@@ -1,6 +1,8 @@
+import { faaliyetDurumu } from '../../../supabase/functions/_shared/faaliyet';
 import { kalemleriAyikla } from '../../../supabase/functions/_shared/kalemler';
 import { normalizeTrDate, parseAmount, todayTr } from '../../lib/format';
 import { allCategories, findCategory } from '../../lib/categories';
+import { durumEtiketi } from '../../lib/fisIsareti';
 import { cleanFisNo, cleanTaxId } from '../../lib/receiptExtras';
 import { type Kategori, RECEIPT_FIELDS, type ReceiptData, type ReceiptField } from '../../types/receipt';
 import { VisionServiceError } from './VisionService';
@@ -31,6 +33,9 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   if (uncertain.length) data.eminOlunmayanlar = uncertain;
   // Kalem alanı hiç yoksa (eski istem / başka sağlayıcı) okunmadı sayılır; geriye dönük okumaya kalır
   if (Array.isArray(obj.kalemler)) data.kalemler = kalemleriAyikla(obj.kalemler);
+  // Faaliyet kontrolü istendiyse sonucu etiket olarak gelir: kaydetmeden önce formda görünür ve silinebilir
+  const etiket = durumEtiketi(faaliyetDurumu(data.kalemler ?? [], obj.faaliyetDisi === true));
+  if (etiket) data.etiketler = [etiket];
   return data;
 }
 

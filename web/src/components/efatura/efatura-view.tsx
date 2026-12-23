@@ -1,6 +1,7 @@
 "use client";
 
 import { formatTL } from "@shared/lib/format";
+import { faturaDurumu, faturaIsareti, faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { totalsByCurrency, type Kontrol } from "@shared/services/efatura/qnbEfatura";
 import {
   BarChart3,
@@ -35,6 +36,7 @@ import {
   type FaturaDetay,
   type Yon,
 } from "@/lib/efatura";
+import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
 import { cn } from "@/lib/utils";
 import { DonemOzetDialog } from "./donem-ozet-dialog";
 import { FaturaDetayDialog } from "./fatura-detay-dialog";
@@ -144,6 +146,21 @@ export function EFaturaView() {
   const tumuUyari = periodMode === "all" && dataState.key === activeKey ? dataState.data.uyari : undefined;
   const tumuBilgi = periodMode === "all" && dataState.key === activeKey ? dataState.data.bilgi : undefined;
 
+  // Gelen faturaların faaliyet işaretleri; bakılmamış faturalar arka planda bir kez kontrol edilir
+  const isaret = useFaturaIsaretleri();
+  useEffect(() => {
+    if (yon === "gelen" && !loading) void faturaIsaretDeposu.yukle(faturalar);
+  }, [yon, loading, faturalar, isaret.surum]);
+  const isaretNotu = yon === "gelen" && !loading ? faturaIsaretNotu(faturalar, isaret.isaretler) : null;
+  const isaretDurumu =
+    yon !== "gelen" || loading
+      ? null
+      : isaret.kalan
+        ? `Faaliyetinizle ilişkisi kontrol ediliyor: ${isaret.kalan} fatura kaldı…`
+        : isaret.hata
+          ? "Faaliyet kontrolü tamamlanamadı; sayfayı sonraki açışınızda sürer."
+          : null;
+
   // Dönem veya tüm verileri çek
   useEffect(() => {
     let cancelled = false;
@@ -250,12 +267,13 @@ export function EFaturaView() {
       else if (tipFilter === "TEVKIFAT") list = list.filter((f) => f.tip === "TEVKIFAT");
       else if (tipFilter === "earsiv") list = list.filter((f) => f.tur === "earsiv");
       else if (tipFilter === "iptal_degil") list = list.filter((f) => !f.iptal);
+      else if (tipFilter === "faaliyet" && yon === "gelen") list = list.filter((f) => faturaDurumu(faturaIsareti(isaret.isaretler, f)) !== "yok");
     }
 
     if (search.trim()) list = list.filter(efaturaMatcher(search));
 
     return sortEFaturaList(list, sort);
-  }, [faturalar, tipFilter, search, sort]);
+  }, [faturalar, tipFilter, search, sort, yon, isaret.isaretler]);
 
   // Sayfalama
   const pageCount = Math.max(1, Math.ceil(filteredFaturalar.length / PAGE_SIZE));
@@ -435,7 +453,7 @@ export function EFaturaView() {
       </div>
 
       {/* Apple Native Glass Metrik Kartları (Tahoe Glass) */}
-      {!loading && (tumuUyari || tumuBilgi) ? (
+      {!loading && (tumuUyari || tumuBilgi || isaretNotu || isaretDurumu) ? (
         <div className="flex flex-col gap-2">
           {tumuUyari ? (
             <Alert status="warning">
@@ -450,6 +468,14 @@ export function EFaturaView() {
               <Alert.Indicator />
               <Alert.Content>
                 <Alert.Description>{tumuBilgi}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
+          {isaretNotu || isaretDurumu ? (
+            <Alert>
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>{[isaretNotu, isaretDurumu].filter(Boolean).join(" ")}</Alert.Description>
               </Alert.Content>
             </Alert>
           ) : null}
@@ -630,6 +656,12 @@ export function EFaturaView() {
                   İptal Hariç
                   <ListBox.ItemIndicator />
                 </ListBox.Item>
+                {yon === "gelen" && isaret.hazir && (
+                  <ListBox.Item id="faaliyet">
+                    Faaliyet Dışı
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                )}
               </ListBox>
           </Select.Popover>
           </Select>
@@ -821,6 +853,7 @@ export function EFaturaView() {
                 pagedRows.map((f) => {
                   const id = f.ettn || f.belgeNo;
                   const isIade = f.tip === "IADE";
+                  const faaliyet = yon === "gelen" ? faturaDurumu(faturaIsareti(isaret.isaretler, f)) : "yok";
                   const isEarsiv = f.tur === "earsiv";
 
                   return (
@@ -842,7 +875,7 @@ export function EFaturaView() {
                           </Checkbox.Content>
                         </Checkbox>
                       </Table.Cell>
-                      <Table.Cell className="tabular-nums text-xs">{f.tarih}</Table.Cell>
+                      <Table.Cell className="tabular-nums text-xs whitespace-nowrap">{f.tarih}</Table.Cell>
                       <Table.Cell className="tabular-nums text-xs font-medium">
                         {f.belgeNo || "—"}
                       </Table.Cell>
@@ -873,6 +906,11 @@ export function EFaturaView() {
                           {f.iptal && (
                             <Chip size="sm" color="danger" variant="soft">
                               İptal
+                            </Chip>
+                          )}
+                          {faaliyet !== "yok" && (
+                            <Chip size="sm" color="warning" variant="soft" className="whitespace-nowrap">
+                              {faaliyet === "tam" ? "Faaliyet dışı" : "Kısmen faaliyet dışı"}
                             </Chip>
                           )}
                         </div>

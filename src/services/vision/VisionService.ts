@@ -18,6 +18,10 @@ export interface VisionService {
   analyzeReceipt(image: ReceiptImage, signal?: AbortSignal): Promise<ReceiptData>;
 }
 
+/** Kullanıcının kayıtlı faaliyeti (yoksa ya da alınamazsa null; fiş okuması bu yüzden durmaz) */
+export type FaaliyetGetir = () => Promise<string | null>;
+export const faaliyetsiz: FaaliyetGetir = async () => null;
+
 /** busy: sağlayıcı geçici olarak yoğun · quota: kullanım sınırı doldu · other: diğer */
 export type VisionErrorKind = 'busy' | 'quota' | 'other';
 

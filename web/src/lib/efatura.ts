@@ -1,3 +1,4 @@
+import type { FaturaKarari } from "@shared/services/efatura/qnbEfatura";
 import { monthRange } from "@shared/lib/format";
 import { ZipStream } from "@shared/lib/zipStream";
 import { buildEFaturaWorkbook } from "@shared/services/efatura/efaturaWorkbook";
@@ -36,6 +37,7 @@ export const webInvoker: InvokeFn = async (name, options) => {
       earsiv?: EFatura[];
       qnb?: number | null;
       taslak?: number;
+      kararlar?: FaturaKarari[];
     } | null,
     error,
   };
@@ -71,7 +73,14 @@ export function setEFaturaCacheOwner(userId: string | null) {
   cacheOwner = userId;
 }
 
+/** Faaliyet işaretleri deposunun temizleyicisi (fatura-isaretleri.ts yüklenince kaydeder) */
+let isaretTemizle: () => void = () => {};
+export function setIsaretTemizleyici(temizle: () => void) {
+  isaretTemizle = temizle;
+}
+
 function clearMemoryCaches() {
+  isaretTemizle();
   cacheGeneration++;
   donemCache.clear();
   donemInflight.clear();

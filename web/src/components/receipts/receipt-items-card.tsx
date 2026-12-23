@@ -1,6 +1,6 @@
 "use client";
 
-import { kalemlerTutarli, kalemToplami } from "@shared/lib/kalemler";
+import { faaliyetDisiKalemToplami, kalemlerTutarli, kalemToplami } from "@shared/lib/kalemler";
 import { formatTL } from "@shared/lib/format";
 import type { FisKalemi, ReceiptRecord } from "@shared/types/receipt";
 import { ListChecks } from "lucide-react";
@@ -27,6 +27,7 @@ export function ReceiptItemsCard({ record }: { record: ReceiptRecord }) {
 
   if (!kalemler.length) return null;
   const toplam = kalemToplami(kalemler);
+  const faaliyetDisi = kalemler.filter((k) => k.faaliyetDisi).length;
   const tutarli = kalemlerTutarli(kalemler, record.toplam_tutar);
 
   return (
@@ -37,7 +38,9 @@ export function ReceiptItemsCard({ record }: { record: ReceiptRecord }) {
             <ListChecks className="size-5 text-accent" />
             <Card.Title>Kalemler</Card.Title>
           </div>
-          <Card.Description>Fişteki ürün ve hizmet satırları (yapay zekâ ile okundu).</Card.Description>
+          <Card.Description>
+            Fişteki ürün ve hizmet satırları (yapay zekâ ile okundu).{faaliyetDisi ? ` Faaliyet dışı görünen ${faaliyetDisi} kalemin toplamı ${formatTL(faaliyetDisiKalemToplami(kalemler))}.` : null}
+          </Card.Description>
         </div>
         {tutarli ? (
           <Chip size="sm" variant="soft" color="success">Toplamla tutarlı</Chip>
@@ -59,7 +62,12 @@ export function ReceiptItemsCard({ record }: { record: ReceiptRecord }) {
               <Table.Body>
                 {kalemler.map((k, i) => (
                   <Table.Row key={i} id={i}>
-                    <Table.Cell>{k.ad}</Table.Cell>
+                    <Table.Cell>
+                      <span className="flex flex-wrap items-center gap-2">
+                        {k.ad}
+                        {k.faaliyetDisi ? <Chip size="sm" variant="soft" color="warning" className="whitespace-nowrap">Faaliyet dışı</Chip> : null}
+                      </span>
+                    </Table.Cell>
                     <Table.Cell className="text-right tabular-nums whitespace-nowrap">{miktarMetni(k)}</Table.Cell>
                     <Table.Cell className="text-right tabular-nums">{k.birimFiyat ? formatTL(k.birimFiyat) : "—"}</Table.Cell>
                     <Table.Cell className="text-right tabular-nums">{k.kdvOrani ? `%${k.kdvOrani}` : "—"}</Table.Cell>

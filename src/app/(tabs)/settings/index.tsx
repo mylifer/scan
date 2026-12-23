@@ -139,6 +139,8 @@ export default function SettingsScreen() {
   const [yeniYedekAt, setYeniYedekAt] = useState<string | null>(null);
   const yedekBilgisi = extras && yeniYedekAt ? { ...extras, sonYedekAt: yeniYedekAt } : extras;
   const sonYedek = yedekMetni(yedekBilgisi);
+  /** Kurulum (011) yapılmadıysa satır gösterilmez */
+  const faaliyetGoster = extras?.faaliyet !== undefined;
 
   /** Yedekleme / geri yükleme sürerken satırda gösterilen ilerleme */
   const [backupStatus, setBackupStatus] = useState<{ kind: 'backup' | 'restore'; text: string } | null>(null);
@@ -378,6 +380,23 @@ export default function SettingsScreen() {
                     </WebButton>
                   </View>
 
+                  {faaliyetGoster ? (
+                    <>
+                      <View style={{ height: 1, backgroundColor: st.border }} />
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '500', color: st.cardForeground }}>Faaliyetim</Text>
+                          <Text style={{ fontSize: 12, color: st.mutedForeground }}>
+                            {extras?.faaliyet ?? 'Yazarsanız ilgisiz alışlar kendiliğinden “faaliyet dışı” işaretlenir.'}
+                          </Text>
+                        </View>
+                        <WebButton variant="outline" size="sm" onPress={() => router.push('/faaliyet')}>
+                          {extras?.faaliyet ? 'Düzenle' : 'Faaliyetimi Yaz'}
+                        </WebButton>
+                      </View>
+                    </>
+                  ) : null}
+
                   {remindersSupported && (
                     <>
                       <View style={{ height: 1, backgroundColor: st.border }} />
@@ -497,6 +516,15 @@ export default function SettingsScreen() {
               onPress={() => router.push('/budget')}
               chevron
             />
+            {faaliyetGoster ? (
+              <ListRow
+                title="Faaliyetim"
+                subtitle={extras?.faaliyet ?? 'İlgisiz alışlar kendiliğinden işaretlensin'}
+                icon={{ sf: 'flag.fill', ion: 'flag', color: theme.orange }}
+                onPress={() => router.push('/faaliyet')}
+                chevron
+              />
+            ) : null}
           </ListSection>
 
           {canLock ? (

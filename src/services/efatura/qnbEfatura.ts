@@ -1,6 +1,7 @@
+import type { FaturaKarari } from '../../../supabase/functions/_shared/faaliyet';
 import type { EFatura, FaturaDetay, TutarSatiri, Yon } from '../../../supabase/functions/qnb-efatura/soap';
 
-export type { EFatura, FaturaDetay, TutarSatiri, Yon };
+export type { EFatura, FaturaDetay, FaturaKarari, TutarSatiri, Yon };
 
 /** supabase.functions.invoke ile aynı biçim (testte sahtelenebilsin diye dışarıdan verilir) */
 export type InvokeFn = (
@@ -19,6 +20,7 @@ export type InvokeFn = (
     earsiv?: EFatura[];
     qnb?: number | null;
     taslak?: number;
+    kararlar?: FaturaKarari[];
   } | null; error: unknown }>;
 
 /** QNB'nin saydığı (toplamBelgeSayisiGetir) ve listede gösterilen e-Fatura sayısı; qnb null: sayı alınamadı */
@@ -71,6 +73,14 @@ export async function getEFaturaDetay(invoke: InvokeFn, yon: Yon, ettn: string, 
   const data = await call(invoke, { islem: 'detay', yon, ettn, tur });
   if (!data?.detay) throw new EFaturaError('Sunucu beklenmeyen bir yanıt döndürdü.');
   return data.detay;
+}
+
+/** Gelen faturaların (en çok 8) satıcı ve kalemlerinin faaliyetle ilişkisi; okunamayan fatura yanıtta yer almaz */
+export async function getFaaliyetKararlari(invoke: InvokeFn, ettnler: string[], faaliyet: string): Promise<FaturaKarari[]> {
+  const data = await call(invoke, { islem: 'faaliyet', yon: 'gelen', ettnler, faaliyet });
+  // Eski sunucu sürümü bu isteği tanımaz (kararlar gelmez)
+  if (!Array.isArray(data?.kararlar)) throw new EFaturaError('Sunucu beklenmeyen bir yanıt döndürdü.');
+  return data.kararlar;
 }
 
 /** Faturanın PDF'i (base64) */

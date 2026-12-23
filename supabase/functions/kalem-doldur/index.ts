@@ -7,10 +7,11 @@
 // 2) Deneme: giriş yapmış kullanıcı `{ "deneme": true, "adet": 20, "model": "..." }` ile kendi fişlerinden
 //    en fazla 20'sini hemen okutur (Flash / Flash Lite kalitesini karşılaştırmak için).
 //
-// Fişin tutar, KDV ve diğer alanlarına dokunulmaz; yalnızca receipt_items yazılır ve kalem_durumu işaretlenir.
+// Fişin tutar, KDV, etiket ve diğer alanlarına dokunulmaz; yalnızca receipt_items yazılır ve kalem_durumu işaretlenir.
 // Yayın: "Supabase fonksiyonunu yayınla" iş akışı (--no-verify-jwt; kimlik doğrulaması burada yapılır).
 
-import { KALEM_KURALLARI, KALEM_SEMASI, kalemleriAyikla, kalemlerTutarli, kalemSatirlari, kalemToplami } from '../_shared/kalemler.ts';
+import { fisFaaliyetKurali, temizFaaliyet } from '../_shared/faaliyet.ts';
+import { KALEM_KURALLARI, KALEM_SEMASI, KALEM_SEMASI_FAALIYET, kalemleriAyikla, kalemlerTutarli, kalemSatirlari, kalemToplami } from '../_shared/kalemler.ts';
 
 const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -163,27 +164,44 @@ ${KALEM_KURALLARI}
 - Fotoğraf küçük ya da düşük çözünürlüklü olabilir: net okuyamadığın satırı atla, tahmin etme.`;
 
 const SEMA = { type: 'object', properties: { kalemler: KALEM_SEMASI }, required: ['kalemler'], additionalProperties: false };
+const SEMA_FAALIYET = {
+  type: 'object',
+  properties: { kalemler: KALEM_SEMASI_FAALIYET, faaliyetDisi: { type: 'boolean' } },
+  required: ['kalemler', 'faaliyetDisi'],
+  additionalProperties: false,
+};
+
+/** Kullanıcının kayıtlı faaliyeti (011 kurulumu); yoksa ya da okunamazsa null → kalemler kontrolsüz okunur */
+async function faaliyetOku(userId: string): Promise<string | null> {
+  try {
+    const res = await rest(`/rest/v1/user_extras?select=faaliyet&user_id=eq.${userId}`);
+    if (!res.ok) return null;
+    return temizFaaliyet(((await res.json()) as { faaliyet?: unknown }[])[0]?.faaliyet);
+  } catch {
+    return null;
+  }
+}
 
 type GeminiSonuc = { text: string } | { status: number; message: string };
 
-async function oku(model: string, image: string): Promise<GeminiSonuc> {
+async function oku(model: string, image: string, faaliyet: string | null): Promise<GeminiSonuc> {
   try {
-    return await okuIstek(model, image);
+    return await okuIstek(model, image, faaliyet);
   } catch (e) {
     // Süre aşımı ya da bağlantı hatası: geçici sayılır (fiş sıraya döner, deneme hakkı yanmaz)
     return { status: 504, message: e instanceof Error ? e.message : String(e) };
   }
 }
 
-async function okuIstek(model: string, image: string): Promise<GeminiSonuc> {
+async function okuIstek(model: string, image: string, faaliyet: string | null): Promise<GeminiSonuc> {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     signal: AbortSignal.timeout(GEMINI_SURE_MS),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SISTEM }] },
+      systemInstruction: { parts: [{ text: faaliyet ? `${SISTEM}\n${fisFaaliyetKurali(faaliyet)}` : SISTEM }] },
       contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: image } }, { text: 'Bu fişin kalemlerini çıkar.' }] }],
-      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SEMA, temperature: 0 },
+      generationConfig: { responseMimeType: 'application/json', responseJsonSchema: faaliyet ? SEMA_FAALIYET : SEMA, temperature: 0 },
     }),
   });
   const json = await res.json().catch(() => ({}));
@@ -221,6 +239,7 @@ async function calistir(opts: { modeller: string[]; adet: number; userId: string
   const aktif = [...opts.modeller];
   const sonIstek = new Map<string, number>();
   const liste = await adaylar(opts.adet, opts.userId);
+  const faaliyetler = new Map<string, string | null>();
 
   for (const a of liste) {
     if (!aktif.length) break;
@@ -250,9 +269,11 @@ async function calistir(opts: { modeller: string[]; adet: number; userId: string
       continue;
     }
 
+    if (!faaliyetler.has(a.user_id)) faaliyetler.set(a.user_id, await faaliyetOku(a.user_id));
+
     if (bekleme) await bekle(bekleme);
     sonIstek.set(model, Date.now());
-    const r = await oku(model, image);
+    const r = await oku(model, image, faaliyetler.get(a.user_id) ?? null);
 
     if (!('text' in r)) {
       // Kota/yoğunluk: fiş sıraya döner (deneme hakkı yanmaz), model bu çalışmada bırakılır

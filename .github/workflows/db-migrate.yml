@@ -1,13 +1,13 @@
 # Veritabanı kurulumlarını (supabase/migrations) Supabase'e uygular. Kurulumlar yalnızca ekleme yapar,
 # mevcut fişlere dokunmaz ve tekrar çalıştırılabilir (if not exists / or replace).
-# Yalnızca bu dosya ya da en son kurulum (010) değişince ya da elle çalışır.
+# Yalnızca bu dosya ya da en son kurulum (011) değişince ya da elle çalışır.
 name: Veritabanı kurulumu
 
 on:
   workflow_dispatch:
   push:
     branches: [claude/pos-receipt-scanner-app-tk3b0z]
-    paths: ['.github/workflows/db-migrate.yml', 'supabase/migrations/010_user_extras_yedek.sql']
+    paths: ['.github/workflows/db-migrate.yml', 'supabase/migrations/011_faaliyet.sql']
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       PROJECT_REF: fzhagwcysltvpcgdfrnl
     steps:
       - uses: actions/checkout@v4
-      - name: 010 — devreden KDV kaydı, yedek hatırlatması ve haftalık anlık kopya (önceki kurulumlar yapılmamışsa önce onlar)
+      - name: 011 — faaliyet kontrolü: fiş kalemi ve e-Fatura işaretleri (önceki kurulumlar yapılmamışsa önce onlar)
         shell: python
         run: |
           import json, os, urllib.request, urllib.error
@@ -42,16 +42,20 @@ jobs:
           query(open("supabase/migrations/008_user_settings.sql", encoding="utf-8").read())
           query(open("supabase/migrations/009_receipt_items.sql", encoding="utf-8").read())
           query(open("supabase/migrations/010_user_extras_yedek.sql", encoding="utf-8").read())
+          query(open("supabase/migrations/011_faaliyet.sql", encoding="utf-8").read())
           v = query("select public.receipt_schema_version() as v, to_regclass('public.receipt_categories') is not null as categories, "
                     "to_regclass('public.app_errors') is not null as errors, "
                     "to_regclass('public.user_settings') is not null as settings, "
                     "to_regclass('public.receipt_items') is not null as items, "
                     "to_regclass('public.user_extras') is not null as extras, "
+                    "to_regclass('public.efatura_isaretleri') is not null as isaretler, "
+                    "(select count(*) from information_schema.columns where table_schema = 'public' and (table_name, column_name) in "
+                    "(('user_extras', 'faaliyet'), ('receipt_items', 'faaliyet_disi'))) as faaliyet_sutunlari, "
                     "(select count(*) from cron.job where jobname = 'kalem-doldur') as cron_job, "
                     "(select count(*) from cron.job where jobname = 'haftalik-yedek') as yedek_job, "
                     "(select count(*) from yedek.anlik) as yedek_adedi, "
                     "(select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'receipts' "
                     "and column_name in ('fis_no', 'vkn', 'notlar', 'etiketler', 'muhasebe_gonderildi_at')) as new_columns")
-          if not v or v[0].get("v") != 10 or v[0].get("new_columns") != 5 or not v[0].get("settings") or not v[0].get("items") or v[0].get("cron_job") != 1 or not v[0].get("extras") or v[0].get("yedek_job") != 1:
+          if not v or v[0].get("v") != 11 or v[0].get("new_columns") != 5 or not v[0].get("settings") or not v[0].get("items") or v[0].get("cron_job") != 1 or not v[0].get("extras") or v[0].get("yedek_job") != 1 or not v[0].get("isaretler") or v[0].get("faaliyet_sutunlari") != 2:
               print(f"::error::Kurulum doğrulanamadı: {json.dumps(v)}"); raise SystemExit(1)
           print(f"::warning title=sonuc::{json.dumps(v)}")

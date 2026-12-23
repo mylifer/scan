@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { EFaturaSort } from '../../lib/efaturaSort';
 import { fontFamily, tabular, useShadcnTheme } from '../../lib/theme';
 import { prefetchInvoicePdf } from '../../services/efatura/pdfCache';
+import { faturaDurumu, type FaturaIsaretleri, faturaIsareti } from '../../services/efatura/faturaIsaretleri';
 import type { EFatura, Yon } from '../../services/efatura/qnbEfatura';
 import { Icon } from '../ui/Icon';
 import { Badge } from '../web/Badge';
@@ -47,6 +48,7 @@ export function EFaturaTable({
   onOpen,
   onViewPdf,
   haric,
+  isaretler,
   selected,
   onToggleSelect,
   onToggleSelectAll,
@@ -58,6 +60,8 @@ export function EFaturaTable({
   onOpen: (f: EFatura) => void;
   onViewPdf?: (f: EFatura) => void;
   haric: ReadonlySet<string>;
+  /** Gelen faturaların faaliyet işaretleri */
+  isaretler?: FaturaIsaretleri;
   selected?: ReadonlySet<string>;
   onToggleSelect?: (ettn: string) => void;
   onToggleSelectAll?: () => void;
@@ -121,6 +125,7 @@ export function EFaturaTable({
       {items.map((f, i) => {
         const isHaric = haric.has(f.ettn.toLowerCase());
         const isSelected = !!f.ettn && !!selected?.has(f.ettn.toLowerCase());
+        const faaliyet = isaretler ? faturaDurumu(faturaIsareti(isaretler, f)) : 'yok';
         const soluk = f.iptal || isHaric;
         const renk = soluk ? t.mutedForeground : t.cardForeground;
 
@@ -192,6 +197,11 @@ export function EFaturaTable({
                 {isHaric && (
                   <Badge variant="secondary" style={styles.badge}>
                     Hariç
+                  </Badge>
+                )}
+                {faaliyet !== 'yok' && (
+                  <Badge variant="outline" style={styles.badge}>
+                    {faaliyet === 'tam' ? 'Faaliyet dışı' : 'Kısmen faaliyet dışı'}
                   </Badge>
                 )}
               </View>

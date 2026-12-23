@@ -5,6 +5,7 @@ import { isaretNotlari } from "@shared/lib/fisIsareti";
 import { formatTL } from "@shared/lib/format";
 import { ayEkle, devredenFisAylari, kdvAyHesapla, type KdvAy } from "@shared/lib/kdvAy";
 import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir, QNB_TIMEOUT_MS } from "@shared/lib/kdvYukle";
+import { faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { withTimeout } from "@shared/lib/retry";
 import type { ReceiptRecord } from "@shared/types/receipt";
 import {
@@ -25,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Chip, Skeleton, Spinner, toast } from "@heroui/react";
 import { PageHeader } from "@/components/layout/page-header";
 import { fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
+import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
 import { listReceiptsForKdv } from "@/lib/receipts";
 import { useUserExtras } from "@/lib/user-extras";
 import { DevredenDialog } from "./devreden-dialog";
@@ -168,6 +170,13 @@ export function KdvView() {
       setRefreshing(false);
     }
   };
+
+  // Gelen faturaların faaliyet işaretleri (yalnızca bilgi; bakılmamış faturalar arka planda kontrol edilir)
+  const isaret = useFaturaIsaretleri();
+  useEffect(() => {
+    if (state.gelen.length) void faturaIsaretDeposu.yukle(state.gelen, !state.qnb);
+  }, [state.gelen, state.qnb, isaret.surum]);
+  const faturaNotu = state.key === activeKey ? faturaIsaretNotu(state.gelen, isaret.isaretler) : null;
 
   // KDV hesaplaması
   const kdv = useMemo<KdvAy | null>(() => {
@@ -470,7 +479,7 @@ export function KdvView() {
               </div>
             ) : null}
 
-            {kdv && isaretNotlari(kdv.fis).map((not) => (
+            {kdv && [...isaretNotlari(kdv.fis), ...(faturaNotu ? [faturaNotu] : [])].map((not) => (
               <div key={not} className="flex items-center gap-1.5 text-xs text-muted">
                 <Flag className="size-3.5 shrink-0 text-amber-500" />
                 <span>{not}</span>

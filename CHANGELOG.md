@@ -16,6 +16,14 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.61.0 · Web 1.10.0 — `f456f2b`
+- **Kendiliğinden "faaliyet dışı" işareti (mobil + web):** Ayarlar → Faaliyetim'e vergi levhanızdaki faaliyeti bir kez yazıyorsunuz. Bundan sonra okunan her fişte, faaliyetinizle ilişkilendirilemeyen ürünler (giyim, kozmetik, ev eşyası, oyuncak gibi) kendiliğinden işaretleniyor. Fişin tamamı ilgisizse "faaliyet dışı", yalnızca bazı ürünleri ilgisizse "kısmen faaliyet dışı" etiketi geliyor; kaydetmeden önce görüp kaldırabilirsiniz.
+- **Gelen e-Faturalar (mobil + web):** Faturaların ürün satırları da kontrol ediliyor. Listede etiketi, fatura detayında hangi satırların ilgisiz olduğu, üstte toplam adet ve KDV görünüyor. Her fatura bir kez kontrol edilir; sizin elle verdiğiniz karar değişmez. Web'de yalnızca bu faturalar süzülebilir.
+- **Fiş kalemleri:** Fiş detayında ilgisiz ürünler ve toplamları yazıyor.
+- İşaretler yalnızca bilgidir, KDV hesabını değiştirmez. Yemek, yakıt, ulaşım, market gibi iş için de yapılabilecek alışverişler işaretlenmez. Elle ya da karekodla girilen fişler kontrol edilmez.
+- Telefondaki listelerde fiş işareti artık satırın başında; önceden sonda olduğu için kesilip görünmeyebiliyordu.
+- Kurulum: dal yayına birleşince "Veritabanı kurulumu" (011) kendiliğinden çalışır. Kurulana kadar uygulama eskisi gibi çalışır.
+
 ## 1.60.0 · Web 1.9.0 — `054320e`
 - **"KDV'ye dahil değil" işareti (mobil + web):** Muhasebecinizin kabul etmediği fişleri tek tek ya da toplu işaretleyebiliyorsunuz. Fiş harcamalarınızda kalıyor, KDV hesabına, "KDV alacağı" toplamına ve Excel özetindeki alacağa katılmıyor. KDV sayfasında kaç fişin ve ne kadar KDV'nin sayılmadığı yazıyor. İşaret istediğiniz an kaldırılabilir.
 - **"Faaliyet dışı" işareti (mobil + web):** İşinizle ilgisiz görünen fişler için hatırlatma. Hesabı değiştirmez; KDV sayfasında tutarı gösterilir ki muhasebecinize sorabilesiniz.

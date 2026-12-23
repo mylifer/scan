@@ -16,7 +16,7 @@ import { showAlert } from '../lib/alert';
 import { showIsaretSheet } from '../lib/bulkIsaret';
 import { showSentSheet } from '../lib/bulkSent';
 import { errorMessage } from '../lib/errors';
-import { FAALIYET_DISI, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretli, KDV_DISI, kdvDisiToplam } from '../lib/fisIsareti';
+import { FAALIYET_DISI, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretiVar, KDV_DISI, kdvDisiToplam } from '../lib/fisIsareti';
 import { round2 } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { receiptMatcher } from '../lib/search';
@@ -42,8 +42,8 @@ export default function AllReceiptsScreen() {
   const sentCount = useMemo(() => (receipts ?? []).filter((r) => r.muhasebe_gonderildi_at).length, [receipts]);
   const isaretSayisi = useMemo(
     () => ({
-      [FAALIYET_DISI]: (receipts ?? []).filter((r) => isaretli(r, FAALIYET_DISI)).length,
-      [KDV_DISI]: (receipts ?? []).filter((r) => isaretli(r, KDV_DISI)).length,
+      [FAALIYET_DISI]: (receipts ?? []).filter((r) => isaretiVar(r, FAALIYET_DISI)).length,
+      [KDV_DISI]: (receipts ?? []).filter((r) => isaretiVar(r, KDV_DISI)).length,
     }),
     [receipts],
   );

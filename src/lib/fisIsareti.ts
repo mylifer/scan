@@ -1,3 +1,4 @@
+import type { FaaliyetDurumu } from '../../supabase/functions/_shared/faaliyet';
 import type { ReceiptRecord } from '../types/receipt';
 import { formatTL, round2 } from './format';
 import { normalizeForSearch } from './search';
@@ -8,8 +9,14 @@ import { normalizeForSearch } from './search';
  *
  * - FAALIYET_DISI: yalnızca not. Fiş, faaliyetle ilgisiz görünüyor; KDV'si hesaba dahil kalır.
  * - KDV_DISI: karar. Fiş harcamalarda durur ama KDV hesabına katılmaz (bkz. kdvAyHesapla).
+ *
+ * Faaliyet kayıtlıysa (Ayarlar → Faaliyetim) FAALIYET_DISI fiş okunurken kendiliğinden konur; fişin yalnızca bazı
+ * kalemleri ilgisizse FAALIYET_KISMEN konur. Kaydedilmiş fişe otomatik işaret eklenmez: kaldırılan işaret geri gelmez.
  */
 export const FAALIYET_DISI = 'faaliyet dışı';
+/** Yalnızca okuma sırasında konur, elle konmaz; "Faaliyet dışı" açılınca ya da kaldırılınca silinir */
+export const FAALIYET_KISMEN = 'kısmen faaliyet dışı';
+export const KISMEN_ETIKETI = 'Kısmen faaliyet dışı';
 export const KDV_DISI = 'KDV dışı';
 export type FisIsareti = typeof FAALIYET_DISI | typeof KDV_DISI;
 
@@ -23,11 +30,31 @@ type Etiketli = Partial<Pick<ReceiptRecord, 'etiketler'>>;
 
 const ayni = (a: string, b: string) => normalizeForSearch(a) === normalizeForSearch(b);
 
-export const isaretli = (r: Etiketli, isaret: FisIsareti) => !!r.etiketler?.some((t) => ayni(t, isaret));
+const etiketli = (r: Etiketli, etiket: string) => !!r.etiketler?.some((t) => ayni(t, etiket));
+
+export const isaretli = (r: Etiketli, isaret: FisIsareti) => etiketli(r, isaret);
+
+/** Fişin yalnızca bazı kalemleri faaliyet dışı */
+export const kismenFaaliyetDisi = (r: Etiketli) => !isaretli(r, FAALIYET_DISI) && etiketli(r, FAALIYET_KISMEN);
+
+/** İşaretli ya da (faaliyet dışı için) kısmen işaretli: süzgeçte görünür ve "Kaldır" ile temizlenebilir */
+export const isaretiVar = (r: Etiketli, isaret: FisIsareti) => isaretli(r, isaret) || (isaret === FAALIYET_DISI && kismenFaaliyetDisi(r));
+
+/** Fişin işaret adları (listelerde satırın başında yazılır) */
+export const isaretAdlari = (r: Etiketli): string[] => [
+  ...(isaretli(r, KDV_DISI) ? [ISARET_ETIKETLERI[KDV_DISI]] : []),
+  ...(isaretli(r, FAALIYET_DISI) ? [ISARET_ETIKETLERI[FAALIYET_DISI]] : kismenFaaliyetDisi(r) ? [KISMEN_ETIKETI] : []),
+];
+
+/** İşaretler dışındaki etiketler */
+export const digerEtiketler = (r: Etiketli): string[] => (r.etiketler ?? []).filter((t) => ![KDV_DISI, FAALIYET_DISI, FAALIYET_KISMEN].some((i) => ayni(t, i)));
+
+/** Okuma sırasındaki faaliyet kontrolünün sonucuna karşılık gelen etiket */
+export const durumEtiketi = (durum: FaaliyetDurumu) => (durum === 'tam' ? FAALIYET_DISI : durum === 'kismi' ? FAALIYET_KISMEN : null);
 
 /** İşareti ekler ya da kaldırır; diğer etiketler korunur. İşaret başa yazılır (etiket sayısı sınırında düşmesin). */
 export function isaretle(etiketler: readonly string[], isaret: FisIsareti, acik: boolean): string[] {
-  const kalan = etiketler.filter((t) => !ayni(t, isaret));
+  const kalan = etiketler.filter((t) => !ayni(t, isaret) && !(isaret === FAALIYET_DISI && ayni(t, FAALIYET_KISMEN)));
   return acik ? [isaret, ...kalan] : kalan;
 }
 
@@ -35,7 +62,7 @@ export function isaretle(etiketler: readonly string[], isaret: FisIsareti, acik:
 export function isaretGruplari(rows: readonly { id: string; etiketler: string[] }[], isaret: FisIsareti, acik: boolean): { etiketler: string[]; ids: string[] }[] {
   const gruplar = new Map<string, { etiketler: string[]; ids: string[] }>();
   for (const r of rows) {
-    if (isaretli(r, isaret) === acik) continue;
+    if (acik ? isaretli(r, isaret) : !isaretiVar(r, isaret)) continue;
     const etiketler = isaretle(r.etiketler, isaret, acik);
     const k = JSON.stringify(etiketler);
     const g = gruplar.get(k);
@@ -51,14 +78,15 @@ export const kdvDisiToplam = (rows: readonly (Etiketli & Pick<ReceiptRecord, 'to
 
 export type IsaretFiltresi = 'all' | FisIsareti;
 
-export const isaretFiltresineUyar = (r: Etiketli, filtre: IsaretFiltresi) => filtre === 'all' || isaretli(r, filtre);
+export const isaretFiltresineUyar = (r: Etiketli, filtre: IsaretFiltresi) => filtre === 'all' || isaretiVar(r, filtre);
 
 /** KDV sayfasındaki açıklamalar (mobil + web); yoksa boş metin */
-export function isaretNotlari(fis: { kdvDisi?: { kdv: number; adet: number }; faaliyetDisi?: { kdv: number; adet: number } }): string[] {
+export function isaretNotlari(fis: { kdvDisi?: { kdv: number; adet: number }; faaliyetDisi?: { kdv: number; adet: number }; faaliyetKismen?: number }): string[] {
   return [
     fis.kdvDisi ? `"${ISARET_ETIKETLERI[KDV_DISI]}" işaretli ${fis.kdvDisi.adet} fişin KDV'si (${formatTL(fis.kdvDisi.kdv)}) sayılmadı.` : '',
     fis.faaliyetDisi
       ? `"${ISARET_ETIKETLERI[FAALIYET_DISI]}" işaretli ${fis.faaliyetDisi.adet} fişin KDV'si (${formatTL(fis.faaliyetDisi.kdv)}) hesaba dahil. Muhasebeciniz kabul etmiyorsa bu fişleri "${ISARET_ETIKETLERI[KDV_DISI]}" olarak işaretleyin.`
       : '',
+    fis.faaliyetKismen ? `${fis.faaliyetKismen} fişte yalnızca bazı ürünler faaliyet dışı görünüyor; bu fişlerin KDV'si hesaba dahil.` : '',
   ].filter(Boolean);
 }

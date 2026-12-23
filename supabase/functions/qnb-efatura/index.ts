@@ -9,6 +9,7 @@
 //   { yon, baslangic: 'YYYY-MM-DD', bitis: 'YYYY-MM-DD' }  → { faturalar: EFatura[], uyari? }
 //     giden: e-Fatura + e-Arşiv birlikte
 //   { islem: 'detay', yon, ettn, tur? }                   → { detay: FaturaDetay }  (kalemler, KDV)
+//   { islem: 'faaliyet', yon: 'gelen', ettnler, faaliyet } → { kararlar: FaturaKarari[] }  (faaliyet dışı kalemler)
 //   { islem: 'pdf', yon, ettn, tur? }                     → { pdf: base64 }
 //     tur: 'earsiv' ise e-Arşiv servisinden (faturaSorgula), yoksa e-Fatura'dan (…BelgeIndirExt)
 //   { islem: 'ilk-ay' }                                   → { ilkAy: 'YYYY-MM' | null }  (ilk belgenin ayı)
@@ -17,6 +18,17 @@
 // Hata: { message, code? }  (code: 'qnb_login' → tekrar denemeyin)
 
 import { unzipSync } from 'npm:fflate@0.8.2';
+
+import {
+  EFATURA_FAALIYET_SEMASI,
+  efaturaFaaliyetIstemi,
+  efaturaFaaliyetSistemi,
+  type FaturaKarari,
+  faturaKararlariniAyikla,
+  type KontrolBelgesi,
+  MAX_FAALIYET_FATURA,
+  temizFaaliyet,
+} from '../_shared/faaliyet.ts';
 
 import {
   base64ToBytes,
@@ -668,6 +680,58 @@ async function pdf(tur: Tur, yon: Yon, ettn: string) {
   return { pdf: bytesToBase64(bytes) };
 }
 
+/** Faaliyet kontrolü: metin işi hafif, günlük kotası yüksek modellerle yapılır (fiş okumanın kotası harcanmasın) */
+const FAALIYET_MODELLERI = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+
+async function faaliyetSor(faaliyet: string, belgeler: KontrolBelgesi[]): Promise<FaturaKarari[]> {
+  const key = Deno.env.get('GEMINI_API_KEY') ?? '';
+  if (!key) throw new Error('Sunucuda GEMINI_API_KEY tanımlı değil.');
+  let hata = '';
+  for (const model of FAALIYET_MODELLERI) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(40_000),
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: efaturaFaaliyetSistemi(faaliyet) }] },
+          contents: [{ role: 'user', parts: [{ text: efaturaFaaliyetIstemi(belgeler) }] }],
+          generationConfig: { responseMimeType: 'application/json', responseJsonSchema: EFATURA_FAALIYET_SEMASI, temperature: 0 },
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error?.message ?? `HTTP ${res.status}`);
+      const text = json?.candidates?.[0]?.content?.parts?.find((p: { text?: string }) => p.text)?.text ?? '';
+      return faturaKararlariniAyikla(JSON.parse(text), belgeler);
+    } catch (e) {
+      hata = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new Error(`Faaliyet kontrolü yapılamadı: ${hata}`);
+}
+
+/** Gelen faturaların satıcı ve kalemlerini okuyup faaliyetle ilişkisine baktırır; okunamayan fatura sonuçta yer almaz */
+async function faaliyetKontrolu(ettnler: string[], faaliyet: string) {
+  const belgeler: KontrolBelgesi[] = [];
+  // QNB'yi yormamak için üçer üçer
+  for (let i = 0; i < ettnler.length; i += 3) {
+    const grup = await Promise.all(
+      ettnler.slice(i, i + 3).map(async (ettn) => {
+        try {
+          const { detay: d } = await detay('efatura', 'gelen', ettn);
+          return { ettn, satici: d.saticiUnvan, kalemler: d.kalemler.map((k) => ({ ad: k.ad, tutar: k.tutar })) };
+        } catch (e) {
+          if (e instanceof LoginError) throw e;
+          console.log('faaliyet kontrolü, fatura okunamadı:', e instanceof Error ? e.message : e);
+          return null;
+        }
+      }),
+    );
+    belgeler.push(...grup.filter((b) => b !== null));
+  }
+  return { kararlar: belgeler.length ? await faaliyetSor(faaliyet, belgeler) : [] };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply(405, { message: 'Yalnızca POST' });
@@ -685,7 +749,7 @@ Deno.serve(async (req) => {
     return reply(500, { message: 'Sunucuda QNB bilgileri (QNB_USER, QNB_PASS, QNB_VKN) eksik.' });
   }
 
-  let b: { islem?: unknown; yon?: unknown; baslangic?: unknown; bitis?: unknown; ettn?: unknown; tur?: unknown };
+  let b: { islem?: unknown; yon?: unknown; baslangic?: unknown; bitis?: unknown; ettn?: unknown; tur?: unknown; ettnler?: unknown; faaliyet?: unknown };
   try {
     b = await req.json();
   } catch {
@@ -711,6 +775,15 @@ Deno.serve(async (req) => {
       if (typeof b.ettn !== 'string' || !ETTN_RE.test(b.ettn)) return reply(400, { message: 'Geçersiz ETTN.' });
       const tur: Tur = b.tur === 'earsiv' ? 'earsiv' : 'efatura';
       return reply(200, b.islem === 'pdf' ? await pdf(tur, yon, b.ettn) : await detay(tur, yon, b.ettn));
+    }
+    if (b.islem === 'faaliyet') {
+      const faaliyet = temizFaaliyet(b.faaliyet);
+      const ettnler = Array.isArray(b.ettnler) ? [...new Set(b.ettnler)] : [];
+      if (yon !== 'gelen' || !faaliyet) return reply(400, { message: 'Faaliyet kontrolü yalnızca gelen faturalarda, faaliyet yazılıysa yapılır.' });
+      if (!ettnler.length || ettnler.length > MAX_FAALIYET_FATURA || !ettnler.every((e): e is string => typeof e === 'string' && ETTN_RE.test(e))) {
+        return reply(400, { message: 'Geçersiz ETTN.' });
+      }
+      return reply(200, await faaliyetKontrolu(ettnler, faaliyet));
     }
     if (!validRange(b.baslangic, b.bitis)) return reply(400, { message: `Tarih aralığı geçersiz (en fazla ${MAX_DAYS} gün).` });
     return reply(200, await listele(yon, b.baslangic, b.bitis as string));

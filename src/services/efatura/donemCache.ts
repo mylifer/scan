@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { supabase } from '../supabase/client';
+import { faturaIsaretDeposu } from './isaretDeposu';
 import { clearPdfCache } from './pdfCache';
 import { type EFatura, EFaturaError, type Kontrol, listEFaturalar, type Yon } from './qnbEfatura';
 
@@ -113,6 +114,7 @@ export async function efaturaOnbellekleriniTemizle(): Promise<void> {
   inflight.clear();
   qnbDurum.loginFailed = false;
   clearPdfCache();
+  faturaIsaretDeposu.temizle();
   try {
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => SILINECEK_ONEKLER.some((o) => k.startsWith(o)));
     if (keys.length) await AsyncStorage.multiRemove(keys);

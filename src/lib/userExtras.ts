@@ -1,6 +1,10 @@
+import { MAX_FAALIYET, temizFaaliyet } from '../../supabase/functions/_shared/faaliyet';
+
+export { MAX_FAALIYET };
+
 /**
- * Kullanıcıya özel küçük kayıtlar (user_extras, 010 kurulumu); mobil ve web ortak kullanır:
- * son KDV beyannamesinden devreden tutar ve son indirilen yedeğin tarihi.
+ * Kullanıcıya özel küçük kayıtlar (user_extras, 010 ve 011 kurulumları); mobil ve web ortak kullanır:
+ * son KDV beyannamesinden devreden tutar, son indirilen yedeğin tarihi ve kullanıcının faaliyeti.
  */
 
 type Sonuc<T> = PromiseLike<{ data: T; error: { code?: string; message: string } | null }>;
@@ -18,6 +22,7 @@ const sorgu = (c: ExtrasIstemcisi) => c as unknown as Sorgu;
 
 const TABLE = 'user_extras';
 const tabloYok = (code?: string) => code === 'PGRST205' || code === '42P01';
+const sutunYok = (code?: string) => code === '42703' || code === 'PGRST204';
 
 /** Beyannamede "sonraki döneme devreden KDV": ay = beyannamenin dönemi (YYYY-MM) */
 export interface DevredenKayit {
@@ -29,15 +34,21 @@ export interface UserExtras {
   devreden: DevredenKayit | null;
   /** Son tam yedeğin indirildiği an (ISO) */
   sonYedekAt: string | null;
+  /** Vergi levhasındaki faaliyet (kullanıcı yazar). null: yazılmamış; undefined: kurulum (011) yapılmamış */
+  faaliyet?: string | null;
 }
+
+const SUTUNLAR = 'kdv_devreden_ay,kdv_devreden_tutar,son_yedek_at';
 
 /** Kayıtları okur; kurulum (010) yapılmadıysa null. Ağ/sunucu hatasında hata fırlatır. */
 export async function extrasOku(client: ExtrasIstemcisi, userId: string): Promise<UserExtras | null> {
-  const { data, error } = await sorgu(client)
-    .from(TABLE)
-    .select('kdv_devreden_ay,kdv_devreden_tutar,son_yedek_at')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const oku = (sutunlar: string) => sorgu(client).from(TABLE).select(sutunlar).eq('user_id', userId).maybeSingle();
+  let faaliyetVar = true;
+  let { data, error } = await oku(`${SUTUNLAR},faaliyet`);
+  if (error && sutunYok(error.code)) {
+    faaliyetVar = false;
+    ({ data, error } = await oku(SUTUNLAR));
+  }
   if (error) {
     if (tabloYok(error.code)) return null;
     throw new Error(error.message);
@@ -47,6 +58,7 @@ export async function extrasOku(client: ExtrasIstemcisi, userId: string): Promis
   return {
     devreden: typeof ay === 'string' && ay && tutar !== null && tutar !== undefined && Number.isFinite(Number(tutar)) ? { ay, tutar: Number(tutar) } : null,
     sonYedekAt: typeof data?.son_yedek_at === 'string' ? data.son_yedek_at : null,
+    ...(faaliyetVar ? { faaliyet: temizFaaliyet(data?.faaliyet) } : {}),
   };
 }
 
@@ -55,7 +67,7 @@ async function yaz(client: ExtrasIstemcisi, userId: string, alanlar: Record<stri
   const { error } = await sorgu(client)
     .from(TABLE)
     .upsert({ user_id: userId, ...alanlar, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-  if (error) throw new Error(tabloYok(error.code) ? 'Veritabanı güncellemesi henüz yapılmadı.' : error.message);
+  if (error) throw new Error(tabloYok(error.code) || sutunYok(error.code) ? 'Veritabanı güncellemesi henüz yapılmadı.' : error.message);
 }
 
 /** Devreden KDV kaydını yazar (null: kaldırır) */
@@ -64,6 +76,29 @@ export function devredenYaz(client: ExtrasIstemcisi, userId: string, kayit: Devr
     kdv_devreden_ay: kayit?.ay ?? null,
     kdv_devreden_tutar: kayit ? Math.round(kayit.tutar * 100) / 100 : null,
   });
+}
+
+/** Faaliyeti yazar (boş: kaldırır, otomatik kontrol durur) */
+export function faaliyetYaz(client: ExtrasIstemcisi, userId: string, faaliyet: string | null): Promise<void> {
+  return yaz(client, userId, { faaliyet: temizFaaliyet(faaliyet) });
+}
+
+/** Fiş okunurken faaliyet en çok bu kadar beklenir; gelmezse fiş kontrolsüz okunur */
+const FAALIYET_BEKLEME_MS = 4000;
+
+/** Fiş okumadan hemen önce faaliyeti getirir; kurulum yoksa, yazılmamışsa ya da alınamazsa null (okuma durmaz) */
+export async function okumaIcinFaaliyet(oku: () => Promise<UserExtras | null>, beklemeMs = FAALIYET_BEKLEME_MS): Promise<string | null> {
+  let zaman: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const sure = new Promise<null>((r) => {
+      zaman = setTimeout(() => r(null), beklemeMs);
+    });
+    return (await Promise.race([oku(), sure]))?.faaliyet ?? null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(zaman);
+  }
 }
 
 /** Tam yedek indirildi: tarihini kaydeder */

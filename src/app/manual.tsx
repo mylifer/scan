@@ -20,6 +20,7 @@ import { showToast } from '../lib/toast';
 import { reportError } from '../services/errorLog';
 import { pdfPickerAvailable, pickInvoicePdf } from '../services/invoice/pickInvoicePdf';
 import { applyLearnedCategory, findFirmByVkn, saveReceipt } from '../services/supabase/receiptsRepository';
+import { parseTags, tagsToInput } from '../lib/receiptExtras';
 import { getVisionService, VisionServiceError } from '../services/vision';
 import { useSingleFlight } from '../hooks/useSingleFlight';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
@@ -78,7 +79,8 @@ export default function ManualReceiptScreen() {
     try {
       const read = await getVisionService().analyzeReceipt({ base64: pdf.base64, mimeType: 'application/pdf' });
       const { data } = await applyLearnedCategory(read);
-      setValues((v) => ({ ...toFormValues(data), notlar: v.notlar, etiketler: v.etiketler }));
+      // Kullanıcının yazdığı etiketler korunur; okumada konan faaliyet etiketi başa eklenir
+      setValues((v) => ({ ...toFormValues(data), notlar: v.notlar, etiketler: tagsToInput(parseTags([...(data.etiketler ?? []), ...parseTags(v.etiketler)])) }));
       setSource(`“${pdf.name}” okundu. Bilgileri faturayla karşılaştırıp kaydedin.`);
       haptics.success();
     } catch (e) {

@@ -1,10 +1,12 @@
 "use client";
 
 import { formatTL } from "@shared/lib/format";
+import { faturaAnahtari, faturaDurumu } from "@shared/services/efatura/faturaIsaretleri";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Card, Chip, Modal, Skeleton, Table, toast } from "@heroui/react";
+import { Button, Card, Chip, Modal, Skeleton, Switch, Table, toast } from "@heroui/react";
 import { fetchDetay, type EFatura, type FaturaDetay, type Yon } from "@/lib/efatura";
+import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
 
 interface FaturaDetayDialogProps {
   fatura: EFatura | null;
@@ -71,6 +73,20 @@ function FaturaDetayContent({
         setState({ detay: null, loading: false, error: msg });
         toast.danger(msg);
       });
+  };
+
+  // Faaliyet işareti (yalnızca gelen faturalar; kurulum yoksa gösterilmez)
+  const isaretDurumu = useFaturaIsaretleri();
+  const isaret = isaretDurumu.isaretler.get(faturaAnahtari(fatura.ettn));
+  const durum = faturaDurumu(isaret);
+  const isaretGoster = yon === "gelen" && isaretDurumu.hazir;
+  const kalemDisi = (i: number) => isaretGoster && (durum === "tam" || (durum === "kismi" && !!isaret?.kalemler.includes(i)));
+  const isaretDegistir = async (acik: boolean) => {
+    try {
+      await faturaIsaretDeposu.degistir(fatura.ettn, acik);
+    } catch (err) {
+      toast.danger(err instanceof Error ? err.message : "İşaretlenemedi.");
+    }
   };
 
   const currency = state.detay?.paraBirimi || fatura.paraBirimi || "TRY";
@@ -167,6 +183,24 @@ function FaturaDetayContent({
                   </Card>
                 </div>
 
+                {isaretGoster && (
+                  <Switch isSelected={durum === "tam"} onChange={(acik) => void isaretDegistir(acik)}>
+                    <Switch.Content>
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
+                      <span className="text-sm">
+                        Faaliyet dışı
+                        <span className="block text-xs text-muted">
+                          {durum === "kismi"
+                            ? "Yalnızca bazı kalemler faaliyet dışı görünüyor; aşağıda işaretli."
+                            : "Yalnızca bilgidir, KDV hesabını değiştirmez."}
+                        </span>
+                      </span>
+                    </Switch.Content>
+                  </Switch>
+                )}
+
                 {/* Kalemler Tablosu */}
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold uppercase text-muted">Fatura Kalemleri</h4>
@@ -187,7 +221,12 @@ function FaturaDetayContent({
                             {state.detay.kalemler.map((k, idx) => (
                               <Table.Row key={idx} id={idx}>
                                 <Table.Cell className="text-xs text-muted">{idx + 1}</Table.Cell>
-                                <Table.Cell className="font-medium min-w-48 break-words">{k.ad}</Table.Cell>
+                                <Table.Cell className="font-medium min-w-48 break-words">
+                                  <span className="flex flex-wrap items-center gap-2">
+                                    {k.ad}
+                                    {kalemDisi(idx) && <Chip size="sm" variant="soft" color="warning" className="whitespace-nowrap">Faaliyet dışı</Chip>}
+                                  </span>
+                                </Table.Cell>
                                 <Table.Cell className="text-right whitespace-nowrap tabular-nums">
                                   {k.miktar} {k.birim}
                                 </Table.Cell>
