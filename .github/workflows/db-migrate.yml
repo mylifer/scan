@@ -20,7 +20,7 @@ jobs:
       PROJECT_REF: fzhagwcysltvpcgdfrnl
     steps:
       - uses: actions/checkout@v4
-      - name: 011 — faaliyet kontrolü: fiş kalemi ve e-Fatura işaretleri (önceki kurulumlar yapılmamışsa önce onlar)
+      - name: 011 — faaliyet kontrolü, fiş kalemi ve e-Fatura işaretleri (önceki kurulumlar yapılmamışsa önce onlar)
         shell: python
         run: |
           import json, os, urllib.request, urllib.error
