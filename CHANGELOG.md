@@ -16,6 +16,11 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.62.0 · Web 1.11.0 — `3903736`
+- **Resmi unvan (mobil + web):** Fiş formunda VKN/TCKN okununca ya da yazılınca, numaranın e-Fatura kaydındaki resmi unvanı altında gösteriliyor. Fişteki firma adı bu unvana benzemiyorsa uyarı çıkıyor; "Firma adı yap" ile resmi unvan tek dokunuşla firma adına yazılıyor. Bilgi QNB hesabınızdan gelir.
+- **Fatura karekodu:** Firmayı daha önce kaydetmediyseniz adı artık resmi kayıttan dolduruluyor. Faturadaki alıcı numarası sizin değilse ya da hiç yazılmamışsa uyarı çıkıyor.
+- Resmi kayıtta yalnızca e-Fatura kullanan firmalar var; küçük işletmelerde "kayıt yok" yazabilir. Uyarılar kaydetmeyi engellemez, firma adı siz istemeden değişmez.
+
 ## 1.61.0 · Web 1.10.0 — `f456f2b`
 - **Kendiliğinden "faaliyet dışı" işareti (mobil + web):** Ayarlar → Faaliyetim'e vergi levhanızdaki faaliyeti bir kez yazıyorsunuz. Bundan sonra okunan her fişte, faaliyetinizle ilişkilendirilemeyen ürünler (giyim, kozmetik, ev eşyası, oyuncak gibi) kendiliğinden işaretleniyor. Fişin tamamı ilgisizse "faaliyet dışı", yalnızca bazı ürünleri ilgisizse "kısmen faaliyet dışı" etiketi geliyor; kaydetmeden önce görüp kaldırabilirsiniz.
 - **Gelen e-Faturalar (mobil + web):** Faturaların ürün satırları da kontrol ediliyor. Listede etiketi, fatura detayında hangi satırların ilgisiz olduğu, üstte toplam adet ve KDV görünüyor. Her fatura bir kez kontrol edilir; sizin elle verdiğiniz karar değişmez. Web'de yalnızca bu faturalar süzülebilir.
