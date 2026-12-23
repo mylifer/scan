@@ -176,6 +176,20 @@ test('fiş işareti: toplu "KDV\'ye dahil değil" konur, süzülür, KDV hesabı
   await close();
 });
 
+test('resmi unvan: fiş formunda VKN yazılınca gösterilir ve firma adına aktarılır', async (b) => {
+  const efatura = (body) => ({ body: body.islem === 'unvan' ? { unvan: 'ÖRNEK KIRTASİYE A.Ş.' } : { faturalar: [] } });
+  const { page, errors, close } = await open(b, { receipts: [], efatura }, 'fisler/yeni/');
+  await page.locator('#firmaAdi').fill('BAMBAŞKA LOKANTA');
+  await page.locator('#vkn').fill('3900383669');
+  await gorunur(page, /adına kayıtlı, firma adı ise farklı/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-w-unvan.png`, fullPage: true });
+  await page.getByRole('button', { name: 'Firma adı yap' }).click();
+  assert.equal(await page.locator('#firmaAdi').inputValue(), 'ÖRNEK KIRTASİYE A.Ş.');
+  await gorunur(page, 'Resmi unvan: ÖRNEK KIRTASİYE A.Ş.');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('faaliyet: e-Faturalar kendiliğinden işaretlenir, süzülür; elle verilen karar kalıcı', async (b) => {
   const kontroller = [];
   const { page, backend, errors, close } = await open(b, { receipts: [], extras: [], tables: { efatura_isaretleri: [] }, efatura: faaliyetEfatura(kontroller) }, 'ayarlar/');

@@ -11,6 +11,8 @@ import { cleanFisNo, cleanTaxId } from './receiptExtras';
 export interface GibQrData {
   /** Satıcının VKN (10) ya da TCKN (11) */
   vkn: string;
+  /** Alıcının VKN/TCKN'si (karekodda varsa) */
+  aliciVkn?: string;
   /** Fatura numarası */
   faturaNo: string;
   /** GG.AA.YYYY */
@@ -47,6 +49,7 @@ export function parseGibQr(text: string): GibQrData | null {
   const amount = (k: string) => qrNumber(str(k));
 
   const vkn = cleanTaxId(str('vkntckn'));
+  const aliciVkn = cleanTaxId(str('avkntckn'));
   const tarih = normalizeQrDate(str('tarih'));
   const total = obj.has('odenecek') ? amount('odenecek') : amount('vergidahil');
   if ((vkn.length !== 10 && vkn.length !== 11) || !tarih || !(total > 0)) return null;
@@ -70,6 +73,7 @@ export function parseGibQr(text: string): GibQrData | null {
 
   return {
     vkn,
+    ...(aliciVkn.length === 10 || aliciVkn.length === 11 ? { aliciVkn } : {}),
     faturaNo: cleanFisNo(str('no')),
     tarih,
     toplamTutar: round2(total),

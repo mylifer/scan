@@ -21,6 +21,8 @@ export type InvokeFn = (
     qnb?: number | null;
     taslak?: number;
     kararlar?: FaturaKarari[];
+    unvan?: string | null;
+    aliciBenim?: boolean;
   } | null; error: unknown }>;
 
 /** QNB'nin saydığı (toplamBelgeSayisiGetir) ve listede gösterilen e-Fatura sayısı; qnb null: sayı alınamadı */
@@ -81,6 +83,14 @@ export async function getFaaliyetKararlari(invoke: InvokeFn, ettnler: string[], 
   // Eski sunucu sürümü bu isteği tanımaz (kararlar gelmez)
   if (!Array.isArray(data?.kararlar)) throw new EFaturaError('Sunucu beklenmeyen bir yanıt döndürdü.');
   return data.kararlar;
+}
+
+/** VKN/TCKN'nin e-Fatura kaydındaki resmi unvanı (kayıt yoksa null); istenirse faturadaki alıcının kullanıcı olup olmadığı */
+export async function getResmiUnvan(invoke: InvokeFn, vkn: string, aliciVkn?: string): Promise<{ unvan: string | null; aliciBenim?: boolean }> {
+  const data = await call(invoke, { islem: 'unvan', vkn, ...(aliciVkn ? { aliciVkn } : {}) });
+  // Eski sunucu sürümü bu isteği tanımaz (unvan gelmez)
+  if (!data || (data.unvan !== null && typeof data.unvan !== 'string')) throw new EFaturaError('Sunucu beklenmeyen bir yanıt döndürdü.');
+  return { unvan: data.unvan || null, ...(typeof data.aliciBenim === 'boolean' ? { aliciBenim: data.aliciBenim } : {}) };
 }
 
 /** Faturanın PDF'i (base64) */

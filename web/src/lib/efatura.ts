@@ -32,6 +32,8 @@ export const webInvoker: InvokeFn = async (name, options) => {
       detay?: FaturaDetay;
       pdf?: string;
       ilkAy?: string | null;
+      unvan?: string | null;
+      aliciBenim?: boolean;
       gelen?: TutarSatiri[];
       giden?: TutarSatiri[];
       earsiv?: EFatura[];

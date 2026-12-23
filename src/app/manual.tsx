@@ -20,8 +20,11 @@ import { showToast } from '../lib/toast';
 import { reportError } from '../services/errorLog';
 import { pdfPickerAvailable, pickInvoicePdf } from '../services/invoice/pickInvoicePdf';
 import { applyLearnedCategory, findFirmByVkn, saveReceipt } from '../services/supabase/receiptsRepository';
-import { parseTags, tagsToInput } from '../lib/receiptExtras';
+import { setFormField } from '../lib/receiptForm';
+import { cleanTaxId, parseTags, tagsToInput } from '../lib/receiptExtras';
+import { karekodAciklamasi } from '../lib/unvan';
 import { getVisionService, VisionServiceError } from '../services/vision';
+import { resmiUnvanSor } from '../hooks/useResmiUnvan';
 import { useSingleFlight } from '../hooks/useSingleFlight';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import type { ReceiptData, ReceiptField } from '../types/receipt';
@@ -58,10 +61,16 @@ export default function ManualReceiptScreen() {
     useCallback(() => {
       const qr = takePendingQr();
       if (!qr) return;
-      void qrToForm(qr).then(({ data, source }) => {
+      void qrToForm(qr).then(async ({ data, kayitliFirma }) => {
         // Kullanıcının daha önce yazdığı not ve etiketler korunur
         setValues((v) => ({ ...toFormValues(data), notlar: v.notlar, etiketler: v.etiketler }));
-        setSource(source);
+        setSource(karekodAciklamasi(qr, { kayitliFirma }));
+        // Resmi unvan ve alıcı kontrolü sonradan gelir; o sırada yazılan firma adına dokunulmaz
+        const resmi = await resmiUnvanSor(qr.vkn, qr.aliciVkn);
+        if (!resmi) return;
+        const { unvan } = resmi;
+        if (unvan) setValues((v) => (v.firmaAdi.trim() || cleanTaxId(v.vkn) !== qr.vkn ? v : setFormField(v, 'firmaAdi', unvan)));
+        setSource((s) => (s === karekodAciklamasi(qr, { kayitliFirma }) ? karekodAciklamasi(qr, { kayitliFirma, ...resmi }) : s));
       });
     }, []),
   );
@@ -218,7 +227,7 @@ export default function ManualReceiptScreen() {
 }
 
 /** Karekod verisini forma çevirir; firma adı ve kategori bu VKN ile kaydedilen önceki fişten alınır */
-async function qrToForm(qr: GibQrData): Promise<{ data: ReceiptData; source: string }> {
+async function qrToForm(qr: GibQrData): Promise<{ data: ReceiptData; kayitliFirma: boolean }> {
   const firm = await findFirmByVkn(qr.vkn).catch(() => null);
   const unsure: ReceiptField[] = [];
   if (!firm) unsure.push('firmaAdi', 'kategori');
@@ -235,12 +244,5 @@ async function qrToForm(qr: GibQrData): Promise<{ data: ReceiptData; source: str
     vkn: qr.vkn,
     ...(unsure.length ? { eminOlunmayanlar: unsure } : {}),
   };
-  const source = [
-    'Karekoddan dolduruldu.',
-    firm ? 'Firma adı ve kategori, bu VKN ile kaydettiğiniz önceki fişten alındı.' : 'Karekodda firma adı yok: faturadaki satıcı adını yazın.',
-    qr.paraBirimi !== 'TRY' ? `Fatura ${qr.paraBirimi} cinsinden: tutarları TL’ye çevirip girin.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return { data, source };
+  return { data, kayitliFirma: !!firm };
 }

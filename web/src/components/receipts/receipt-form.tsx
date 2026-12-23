@@ -43,6 +43,8 @@ import {
   type MukerrerFis,
 } from "@/lib/receipts";
 import { analyzeReceiptFile } from "@/lib/vision";
+import { useResmiUnvan } from "@/hooks/use-resmi-unvan";
+import { unvanNotu } from "@shared/lib/unvan";
 
 const ISARETLER: { isaret: FisIsareti; aciklama: string }[] = [
   { isaret: KDV_DISI, aciklama: "Harcamalarda kalır, KDV hesabına katılmaz." },
@@ -174,6 +176,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
   const matrah = round2(Math.max(0, totalAmount - totalKdv));
 
   const warnings = useMemo(() => formWarnings(form), [form]);
+  const resmi = unvanNotu(form.firmaAdi, useResmiUnvan(form.vkn));
 
   const save = async (data: ReturnType<typeof fromFormValues>) => {
     setSubmitting(true);
@@ -523,6 +526,17 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
                   />
                 </div>
               </div>
+
+              {resmi && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className={cn("min-w-0 flex-1 text-sm", resmi.uyari ? "text-warning" : "text-muted")}>{resmi.metin}</p>
+                  {resmi.unvan && (
+                    <Button type="button" size="sm" variant="tertiary" onPress={() => updateField("firmaAdi", resmi.unvan!)}>
+                      Firma adı yap
+                    </Button>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="etiketler">Etiketler</Label>

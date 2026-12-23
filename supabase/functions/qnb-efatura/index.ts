@@ -12,6 +12,7 @@
 //   { islem: 'faaliyet', yon: 'gelen', ettnler, faaliyet } → { kararlar: FaturaKarari[] }  (faaliyet dışı kalemler)
 //   { islem: 'pdf', yon, ettn, tur? }                     → { pdf: base64 }
 //     tur: 'earsiv' ise e-Arşiv servisinden (faturaSorgula), yoksa e-Fatura'dan (…BelgeIndirExt)
+//   { islem: 'unvan', vkn, aliciVkn? }                   → { unvan: string | null, aliciBenim? }  (e-Fatura kaydındaki ad)
 //   { islem: 'ilk-ay' }                                   → { ilkAy: 'YYYY-MM' | null }  (ilk belgenin ayı)
 //   { islem: 'ozet-gelen', baslangic, bitis }  (≤62 gün)  → { gelen: TutarSatiri[], qnb }
 //   { islem: 'ozet-giden', baslangic, bitis }  (≤6 yıl)   → { giden: TutarSatiri[], earsiv: EFatura[], qnb }
@@ -31,6 +32,7 @@ import {
 } from '../_shared/faaliyet.ts';
 
 import {
+  aliciAyniMi,
   base64ToBytes,
   buildEnvelope,
   bytesToBase64,
@@ -62,10 +64,12 @@ import {
   parseTutar,
   parseTutarMap,
   parseTutarRows,
+  parseUnvan,
   gelenTutarRequest,
   type TutarSatiri,
   portalListRequest,
   tutarRequest,
+  unvanRequest,
   QNB_URL,
   type Yon,
 } from './soap.ts';
@@ -749,13 +753,19 @@ Deno.serve(async (req) => {
     return reply(500, { message: 'Sunucuda QNB bilgileri (QNB_USER, QNB_PASS, QNB_VKN) eksik.' });
   }
 
-  let b: { islem?: unknown; yon?: unknown; baslangic?: unknown; bitis?: unknown; ettn?: unknown; tur?: unknown; ettnler?: unknown; faaliyet?: unknown };
+  let b: { islem?: unknown; yon?: unknown; baslangic?: unknown; bitis?: unknown; ettn?: unknown; tur?: unknown; ettnler?: unknown; faaliyet?: unknown; vkn?: unknown; aliciVkn?: unknown };
   try {
     b = await req.json();
   } catch {
     return reply(400, { message: 'Geçersiz istek gövdesi.' });
   }
   try {
+    if (b.islem === 'unvan') {
+      if (typeof b.vkn !== 'string' || !/^\d{10,11}$/.test(b.vkn)) return reply(400, { message: 'Geçersiz VKN/TCKN.' });
+      const { op, params } = unvanRequest(b.vkn);
+      const unvan = parseUnvan(await soap(QNB_URL, op, params, { wrap: false }));
+      return reply(200, { unvan, aliciBenim: aliciAyniMi(b.aliciVkn, QNB_VKN) });
+    }
     if (b.islem === 'ilk-ay') return reply(200, { ilkAy: await ilkAy() });
     if (b.islem === 'ozet-gelen' || b.islem === 'ozet-giden') {
       const a = b.baslangic, z = b.bitis;

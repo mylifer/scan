@@ -26,6 +26,7 @@ describe('GİB fatura karekodu', () => {
     const d = parseGibQr(JSON.stringify(sample))!;
     assert.deepEqual(d, {
       vkn: '3900383669',
+      aliciVkn: '11111111111',
       faturaNo: 'ABC2026000000123',
       tarih: '14.09.2026',
       toplamTutar: 1250.5,

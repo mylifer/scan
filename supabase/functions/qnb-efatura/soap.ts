@@ -2,7 +2,7 @@
 // (src/__tests__/qnbSoap.test.ts) Node'da da çalıştırır.
 //
 // Yalnızca okuma metotları kullanılır: e-Fatura için gelenBelgeleriListeleExt, gidenBelgeleriListele,
-// gelenBelgeIndirExt/gidenBelgeIndirExt; e-Arşiv için faturaListeSorgula.
+// gelenBelgeIndirExt/gidenBelgeIndirExt, efaturaKullaniciBilgisi; e-Arşiv için faturaListeSorgula.
 // belgelerAlindi, faturaIptalEt gibi durum değiştiren metotlar bilerek yoktur.
 
 export const QNB_URL = 'https://connector.qnbesolutions.com.tr/connector/ws/connectorService';
@@ -123,6 +123,25 @@ export function tutarRequest(vkn: string, baslangic: string, bitis: string): { o
     op: 'gidenBelgeTutarBilgileriSorgula',
     params: { vergiTcKimlikNo: vkn, belgeTuru: 'FATURA', baslangicGonderimTarihi: baslangic, bitisGonderimTarihi: bitis },
   };
+}
+
+/**
+ * Numaranın e-Fatura kaydındaki resmi unvanı (sarmalsız gider). QNB'nin getGibMukellefAllInfo metodu vergi dairesini
+ * ve faal/terk durumunu da verir ama yalnızca hesabın kendi numarası için çalışır, başkalarında "Geçersiz VKN" der.
+ */
+export function unvanRequest(vkn: string): { op: string; params: Record<string, string> } {
+  return { op: 'efaturaKullaniciBilgisi', params: { vergiTcKimlikNo: vkn } };
+}
+
+/** efaturaKullaniciBilgisi yanıtındaki unvan; kayıt yoksa null */
+export function parseUnvan(xml: string): string | null {
+  return parseReturns(xml).find((r) => r.unvan)?.unvan?.replace(/\s+/g, ' ') ?? null;
+}
+
+/** Faturadaki alıcı bu hesap mı? Şahıs firmasının hem TCKN'si hem VKN'si olduğundan farklı türler karşılaştırılmaz (undefined). */
+export function aliciAyniMi(aliciVkn: unknown, hesapVkn: string): boolean | undefined {
+  if (typeof aliciVkn !== 'string' || !/^\d{10,11}$/.test(aliciVkn) || aliciVkn.length !== hesapVkn.length) return undefined;
+  return aliciVkn === hesapVkn;
 }
 
 /** QNB tutar bilgisi satırı (gelen/giden…TutarBilgileri…Sorgula) */

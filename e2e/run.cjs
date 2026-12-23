@@ -197,6 +197,32 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   await close();
 });
 
+test('resmi unvan: VKN yazılınca gösterilir, firma adı farklıysa uyarır ve tek dokunuşla değişir', async (b) => {
+  const sorulan = [];
+  const efatura = (body) => {
+    if (body.islem !== 'unvan') return { body: { faturalar: [] } };
+    sorulan.push(body.vkn);
+    return { body: { unvan: 'ÖRNEK KIRTASİYE SANAYİ VE TİCARET A.Ş.' } };
+  };
+  const { page, errors, close } = await open(b, { receipts: [], efatura });
+  await page.getByText('Elle', { exact: true }).click();
+  await page.waitForTimeout(800);
+  await page.locator('input[placeholder="Firma adı"]').fill('BAMBAŞKA LOKANTA');
+  await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383668');
+  await page.waitForTimeout(400);
+  assert.deepEqual(sorulan, [], 'hatalı numara sorulmaz');
+  await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383669');
+  await page.getByText(/adına kayıtlı, firma adı ise farklı/).waitFor();
+  if (process.env.SHOT) { await page.getByText('Firma adı yap').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT}-unvan.png` }); }
+  await page.getByText('Firma adı yap').click();
+  assert.equal(await page.locator('input[placeholder="Firma adı"]').inputValue(), 'ÖRNEK KIRTASİYE SANAYİ VE TİCARET A.Ş.');
+  await page.getByText('Resmi unvan: ÖRNEK KIRTASİYE', { exact: false }).waitFor();
+  assert.equal(await page.getByText('Firma adı yap').count(), 0);
+  assert.deepEqual(sorulan, ['3900383669']);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşılaştırılır, karar kullanıcının; hatalı VKN kaydı engeller', async (b) => {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

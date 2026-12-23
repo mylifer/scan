@@ -7,6 +7,8 @@ import { formatTL, normalizeTrDate, parseAmount, round2, todayTr } from '../lib/
 import { formWarnings, type ReceiptFormValues, setFormField } from '../lib/receiptForm';
 import { haptics } from '../lib/haptics';
 import { useWide } from '../lib/layout';
+import { unvanNotu } from '../lib/unvan';
+import { useResmiUnvan } from '../hooks/useResmiUnvan';
 import { categoryMeta, fontFamily, tabular, type as t, useShadcnTheme, useTheme } from '../lib/theme';
 import { MAX_NOTE_LENGTH, parseTags } from '../lib/receiptExtras';
 import { normalizeForSearch } from '../lib/search';
@@ -59,6 +61,7 @@ export function ReceiptForm({ values, onChange }: Props) {
   }
 
   const warnings = formWarnings(values);
+  const resmi = unvanNotu(values.firmaAdi, useResmiUnvan(values.vkn));
 
   if (wide) {
     return (
@@ -238,6 +241,16 @@ export function ReceiptForm({ values, onChange }: Props) {
                   maxLength={14}
                   style={tabular}
                 />
+                {resmi && (
+                  <Text style={[styles.webSubLabel, { color: resmi.uyari ? '#b45309' : st.mutedForeground }]}>
+                    {resmi.metin}
+                    {resmi.unvan ? (
+                      <Text accessibilityRole="button" onPress={() => set('firmaAdi', resmi.unvan!)} style={{ color: st.primary }}>
+                        {'  '}Firma adı yap
+                      </Text>
+                    ) : null}
+                  </Text>
+                )}
               </View>
             </View>
 
@@ -366,6 +379,18 @@ export function ReceiptForm({ values, onChange }: Props) {
         <FieldRow label="VKN/TCKN" highlight={unsure('vkn')}>
           <Input value={values.vkn} onChangeText={(v) => set('vkn', v)} placeholder="10 ya da 11 hane" keyboardType="number-pad" maxLength={14} style={tabular} />
         </FieldRow>
+        {resmi ? (
+          <Plain>
+            <View style={styles.unvan}>
+              <Text style={[t.footnote, { color: resmi.uyari ? theme.orange : theme.secondaryLabel }]}>{resmi.metin}</Text>
+              {resmi.unvan ? (
+                <Pressable onPress={() => set('firmaAdi', resmi.unvan!)} accessibilityRole="button" hitSlop={8}>
+                  <Text style={[t.footnote, { color: theme.blue }]}>Firma adı yap</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </Plain>
+        ) : null}
         <FieldRow label="Etiketler">
           <Input value={values.etiketler} onChangeText={(v) => set('etiketler', v)} placeholder="ör. X projesi, müşteri yemeği" autoCapitalize="none" />
         </FieldRow>
@@ -460,6 +485,7 @@ const styles = StyleSheet.create({
   footer: { marginHorizontal: 16, marginTop: 7 },
   chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
   chip: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 },
+  unvan: { gap: 6, paddingHorizontal: 16, paddingVertical: 10 },
   noteRow: { paddingHorizontal: 16, paddingVertical: 4 },
   note: { minHeight: 66, paddingVertical: 8, textAlignVertical: 'top', fontFamily, ...Platform.select({ web: { outlineWidth: 0 } }) },
   warning: { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginBottom: 20, padding: 12, borderRadius: 12 },
