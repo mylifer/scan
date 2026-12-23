@@ -1,6 +1,6 @@
 # SCAN PROJESİ — CLAUDE CODE DEVİR VE GELİŞTİRME YÖNERGESİ (HANDOVER)
 **Tarih:** 13 Kasım 2026 (ilk sürüm: 1 Kasım 2026)  
-**Güncel Sürüm:** 1.58.0 · Web 1.7.0  
+**Güncel Sürüm:** 1.59.0 · Web 1.8.0  
 **Ana (yayın) dalı:** `claude/pos-receipt-scanner-app-tk3b0z` — Claude Code oturumları kendi dallarında çalışır ve PR ile buraya birleştirir  
 **Canlı Web Yayını:** https://mylifer.github.io/scan/  
 
@@ -69,7 +69,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.53.2 · Web 1.0.27 (`c008823`):** KDV sayfaları kalıcı e-Fatura önbelleğiyle aşamalı açılıyor: önce fişler + kayıtlı sonuç (anında), güncel QNB arka planda.
 
 
-### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.58.0 · Web 1.7.0)
+### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.59.0 · Web 1.8.0)
 - **Web 1.1.0 (`953a831`):** Tüm web bileşenleri shadcn/ui'dan HeroUI v3'e taşındı; shadcn, Radix ve sonner kaldırıldı.
 - **Web 1.1.1 (`b07f633`):** HeroUI bileşenlerine verilen özel stiller (cam efekti, tablo başlık arka planı, buton gradyanları, `%2` satır çizgileri) kaldırıldı; bileşenler heroui.com'daki görünümüyle kullanılıyor.
 - **Web 1.2.x (`2e51bac`, `474d760`, `4f41a90`):** Yüzen kenar çubuğu (⌘K arama, ⌘B daraltma), kart/pencere içindeki alanlar `variant="secondary"`, vergi takvimi yeniden düzeni, tam ekran PDF önizleme.
@@ -84,6 +84,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.57.0 · Web 1.6.0:** Kesin mükerrer fiş (aynı tarih, fiş no ve tutar; VKN'ler çelişmiyorsa) kaydedilmez; hatalı kontrol haneli VKN/TCKN kaydı engeller (boş VKN serbest). Web fiş formuna da mükerrer kontrolü eklendi; Fişler sayfası kayıtlı verideki mükerrerleri ve hatalı VKN'leri gösterir.
 - **1.57.1:** Toplu taramada bağlantı hataları (`isNetworkError`, iOS/Supabase mesajları dahil) 3 ve 8 sn arayla yeniden denenir (`withRetry(..., shouldRetry)`), kota/okuma hatası denenmez; kuyruk çalışmıyorken `processing` kalan taslak ekranda `failed` sayılır.
 - **1.58.0 · Web 1.7.0:** Mükerrer şüphesinde iki fişin fotoğrafı yan yana; kesin mükerrer de kullanıcı "Farklı Fiş, Kaydet" derse kaydedilir.
+- **1.59.0 · Web 1.8.0:** Beyannameden devreden KDV (`src/lib/devredenKdv.ts`, 010 `user_extras`); KDV indirim süresi sınırı; geç gönderilen fişlerin etiketi "Ocak tarihli fişler"; Ba-Bs takvimden kaldırıldı; haftalık veritabanı kopyası (`yedek.anlik`) ve 30 günlük yedek hatırlatması; yeni üye kaydı kapalı; web paneli için tarayıcı testleri (`e2e/web.cjs`).
 
 ---
 
@@ -95,7 +96,7 @@ scan/
 │   ├── app/                     # Expo Router dosya tabanlı rotaları
 │   ├── components/              # Mobil bileşenler
 │   ├── lib/                     # Ortak saf TypeScript yardımcıları ve algoritmaları
-│   └── __tests__/               # Kök testleri (Node native test runner, 276 test)
+│   └── __tests__/               # Kök testleri (Node native test runner, 289 test)
 ├── web/                         # YENİ Next.js 16 Masaüstü Web Uygulaması
 │   ├── src/
 │   │   ├── app/                 # Next.js 16 App Router
@@ -115,13 +116,13 @@ scan/
 │   │   ├── components/          # HeroUI tabanlı sayfa bileşenleri (components/ui yok)
 │   │   └── lib/                 # Web veri katmanı (13 test dosyası, 56 Vitest testi)
 ├── supabase/
-│   ├── migrations/              # 001–009 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
+│   ├── migrations/              # 001–010 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
 │   └── functions/               # analyze-receipt (Gemini), qnb-efatura (QNB SOAP + UBL KDV tamamlama),
 │                                # kalem-doldur (eski fiş kalemleri), _shared/kalemler.ts (uygulamayla ortak)
 ├── .github/workflows/
 │   ├── deploy-web.yml           # Web uygulamasını GitHub Pages'e derleyip yayınlayan iş akışı
 │   ├── ios.yml                  # iOS: EAS Update / TestFlight derleme
-│   ├── db-migrate.yml           # Veritabanı kurulumlarını (en son 009) Supabase'e uygular
+│   ├── db-migrate.yml           # Veritabanı kurulumlarını (en son 010) Supabase'e uygular
 │   ├── supabase-functions.yml   # Supabase fonksiyonlarını yayınlar
 │   ├── e2e.yml / smoke-test.yml # Tarayıcı testleri (PR'larda)
 │   └── guvenlik.yml             # npm audit (kilit dosyası değişince + haftalık)
@@ -147,6 +148,8 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
 3. **Devreden KDV Mantığı (1.53.0'dan itibaren, `src/lib/kdvAy.ts` → `fisKdvAyi`):** Muhasebeciye bir ay içinde gönderilen fişler bir önceki ayın beyannamesine girer.
    - Gönderilmiş fiş: **gönderim ayı − 1** (Kasım'da gönderilen → Ekim).
    - Gönderilmemiş fiş: **bulunulan ay − 1** (Kasım'dayken → Ekim). Son gönderimin ne zaman yapıldığına bakılmaz.
+   - **İndirim süresi (`kdvSuresiGecti`):** Fişin KDV'si, tarihinin yılını izleyen yılın Aralık dönemine kadar indirilebilir (KDVK 29/3). Süresi geçen fiş toplama katılmaz, `fis.suresiGecen` ile ekranda bildirilir.
+   - **Bu kural beyannamedeki "önceki dönemden devreden KDV" değildir.** O tutar kullanıcının son beyannamesinden girilir (`user_extras.kdv_devreden_ay/tutar`), sonraki aylar `devredenHesapla` ile zincirlenir (en fazla 12 ay). Aradaki ayın e-Faturaları alınamazsa tahmin yürütülmez, not gösterilir. `KdvAy.sonuc` devredensizdir; ekrandaki sonuç `netSonuc(sonuc, devreden)`.
    - Fiş tarihinden önceki bir aya düşülemez: fiş tarihi daha yeniyse kendi ayında kalır (Kasım'da eklenen Kasım fişi → Kasım).
    - KDV ekranları aşamalı yüklenir: önce fişler + kalıcı önbellekteki son e-Fatura sonucu (mobil `kaliciDonemOku`, web `readPersistedDonem`), ardından `kdvVerileriniGetir` (`src/lib/kdvYukle.ts`) ile güncel QNB. QNB süre sınırlıdır (120 sn); alınamazsa kayıtlı sonuç kalır ve uyarı gösterilir. Ekran asla QNB'yi beklerken boş kalmamalı.
    - Veritabanı sorgusu `kdvFisFiltresi` ile mobil (`getKdvReceipts`) ve web (`listReceiptsForKdv`) arasında ortaktır; kesin eleme `fisAyaAitMi` ile yapılır.
@@ -157,6 +160,9 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
 ### C. Ortak Kullanıcı Verisi ve Hata Kaydı
 1. **Aylık bütçe (`src/lib/budgetSync.ts`, 008 `user_settings`):** Cihazda (mobil AsyncStorage, web localStorage) kullanıcıya özel kopya + bulut. Girişte ve ekran açıldıkça (dakikada en fazla bir) buluttan okunur; bulutta satır yoksa cihaz değeri yazılır. İnternetsiz değişiklik `budget:monthly:<uid>:pending` ile işaretlenir ve sonraki eşitlemede buluttakini ezer. Tablo yoksa (008 kurulmamışsa) eskisi gibi yalnız cihazda çalışır. Bulut erişimi `setBudgetRemote` ile verilir (mobil `useAuth`, web `AuthProvider`); `lib/budget.ts` Supabase'i doğrudan içe aktarmaz (testler için).
 2. **Hata kaydı (`app_errors`, 006):** Mobil `src/services/errorLog.ts`, web `web/src/lib/errorLog.ts` → `reportError`. Web'de `ErrorReporter` (kök layout) yakalanmamış hataları, `(app)/error.tsx` sayfa hatalarını yazar. İnternet hataları, eski sürüm parçası hataları (VersionGuard yeniler), tarayıcı eklentisi hataları, oturumsuz durumlar ve aynı sekmede tekrarlanan hata yazılmaz; sekme başına en fazla 30 kayıt. Kayıtlar Ayarlar → Hata Kayıtları'nda (mobil + web birlikte) görünür. Harici servis (Sentry vb.) yoktur.
+
+4. **Yedek (010):** Her pazar 04:17'de `yedek.al()` (pg_cron) fiş kayıtlarını dışarıya kapalı `yedek.anlik` tablosuna jsonb olarak kopyalar, son 12 kopya kalır; fotoğraf içermez ve aynı Supabase projesinde durur. Geri almak için: SQL Editor'de `select id, alindi_at, fis_adedi from yedek.anlik order by id desc`, sonra `insert into public.receipts select r.* from yedek.anlik y, jsonb_populate_recordset(null::public.receipts, y.icerik->'receipts') r where y.id = <id> on conflict (id) do nothing` (`toplam_kdv` gibi üretilen sütun varsa sütunları tek tek yazın). Proje dışı yedek ZIP'tir: `user_extras.son_yedek_at` 30 günden eskiyse mobil ana sayfa ve web Fişler hatırlatır; fotoğrafı eksik yedek "alındı" sayılmaz.
+5. **Üyelik:** Supabase'de yeni kayıt kapalı (`disable_signup`); uygulamada "Hesap Oluştur" yoktur.
 
 3. **Fiş kalemleri (009, `receipt_items`):**
    - Kurallar, istem parçası ve şema tek yerde: `supabase/functions/_shared/kalemler.ts` (uygulama `src/lib/kalemler.ts` üzerinden kullanır; Deno'da da çalışsın diye başka dosya içe aktarmaz).
@@ -175,7 +181,7 @@ GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm
 Herhangi bir görevi tamamlamadan önce kök ve web dizinlerinde kalite kapılarını çalıştırınız:
 
 ```bash
-# 1. Kök testleri (Mobil & ortak kodlar - 276 test):
+# 1. Kök testleri (Mobil & ortak kodlar - 289 test):
 npm test -- --run
 npx expo lint
 npx tsc --noEmit
@@ -187,6 +193,10 @@ npm run lint
 npm test
 npm run build
 cd ..
+
+# 3. Tarayıcı testleri (sahte arka uç, Playwright gerekir):
+npm run test:e2e       # mobil uygulamanın web derlemesi
+npm run test:e2e:web   # web paneli
 ```
 
 ### F. Yayınlama ve Sürüm Takibi

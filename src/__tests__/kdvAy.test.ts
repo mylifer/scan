@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
-import { ayEkle, devredenEtiketi, devredenFisAylari, fisAyaAitMi, fisKdvAyi, kdvAyHesapla, kdvFisFiltresi } from '../lib/kdvAy';
+import { ayEkle, devredenEtiketi, devredenFisAylari, fisAyaAitMi, fisKdvAyi, kdvAyHesapla, kdvFisFiltresi, kdvSuresiGecti } from '../lib/kdvAy';
 import type { ReceiptRecord } from '../types/receipt';
 
 const fatura = (ettn: string, tutar: number, kdv: number | undefined, extra: Partial<EFatura> = {}): EFatura => ({
@@ -62,10 +62,10 @@ describe('Aylık KDV', () => {
   });
 
   it('devredenEtiketi aynı yıl için sade, farklı yıl için yılı belirterek üretir', () => {
-    assert.equal(devredenEtiketi('2026-01', '2026-12'), 'Ocak Devreden KDV');
-    assert.equal(devredenEtiketi('2026-03', '2026-12'), 'Mart Devreden KDV');
-    assert.equal(devredenEtiketi('2025-12', '2026-01'), 'Aralık 2025 Devreden KDV');
-    assert.equal(devredenEtiketi('2026-01', '2027-01'), 'Ocak 2026 Devreden KDV');
+    assert.equal(devredenEtiketi('2026-01', '2026-12'), 'Ocak tarihli fişler');
+    assert.equal(devredenEtiketi('2026-03', '2026-12'), 'Mart tarihli fişler');
+    assert.equal(devredenEtiketi('2025-12', '2026-01'), 'Aralık 2025 tarihli fişler');
+    assert.equal(devredenEtiketi('2026-01', '2027-01'), 'Ocak 2026 tarihli fişler');
   });
 });
 
@@ -112,7 +112,7 @@ describe('Fişin KDV dönemi (gönderim ayı − 1)', () => {
     const eylul = kdvAyHesapla([], [], tum, new Set(), '2026-09', simdi);
     assert.equal(eylul.fis.adet, 1);
     assert.equal(eylul.fis.kdv, 200);
-    assert.equal(eylul.fis.devredenler?.[0]?.etiket, 'Ağustos Devreden KDV');
+    assert.equal(eylul.fis.devredenler?.[0]?.etiket, 'Ağustos tarihli fişler');
 
     // Ekim: Kasım'da gönderilen Ekim fişi + gönderilmemiş Ekim ve Eylül fişleri
     const ekim = kdvAyHesapla([], [], tum, new Set(), '2026-10', simdi);
@@ -120,7 +120,7 @@ describe('Fişin KDV dönemi (gönderim ayı − 1)', () => {
     assert.equal(ekim.fis.kdv, 210);
     assert.equal(ekim.fis.buAyKdv, 150);
     assert.equal(ekim.fis.devredenKdv, 60);
-    assert.equal(ekim.fis.devredenler?.[0]?.etiket, 'Eylül Devreden KDV');
+    assert.equal(ekim.fis.devredenler?.[0]?.etiket, 'Eylül tarihli fişler');
 
     // Kasım: yalnızca Kasım tarihli fişler
     const kasim = kdvAyHesapla([], [], tum, new Set(), '2026-11', simdi);
@@ -142,7 +142,7 @@ describe('Fişin KDV dönemi (gönderim ayı − 1)', () => {
     const tum = [fis('aralik', '2026-12-20', 0, 40), fis('ocak', '2027-01-05', 0, 15), fis('mart', '2026-03-01', 0, 5)];
     const aralik = kdvAyHesapla([], [], tum, new Set(), '2026-12', '2027-01');
     assert.equal(aralik.fis.kdv, 45);
-    assert.equal(aralik.fis.devredenler?.[0]?.etiket, 'Mart Devreden KDV');
+    assert.equal(aralik.fis.devredenler?.[0]?.etiket, 'Mart tarihli fişler');
     assert.equal(kdvAyHesapla([], [], tum, new Set(), '2027-01', '2027-01').fis.kdv, 15);
   });
 
@@ -191,5 +191,28 @@ describe('Devreden fişin e-Faturasıyla eşleşmesi', () => {
     const iptal = fatura('eylul', 1200, 200, { tarih: '2026-09-15', iptal: true });
     const k = kdvAyHesapla([], [], [gecFis], new Set(), '2026-10', '2026-11', [iptal]);
     assert.equal(k.fis.eslesen, 0);
+  });
+});
+
+describe('KDV indirim süresi (izleyen takvim yılının sonu)', () => {
+  it('fişin yılını izleyen yılın Aralık dönemine kadar indirilebilir', () => {
+    assert.equal(kdvSuresiGecti('2024-05-10', '2025-12'), false);
+    assert.equal(kdvSuresiGecti('2024-05-10', '2026-01'), true);
+    assert.equal(kdvSuresiGecti('2025-10-10', '2026-10'), false);
+    assert.equal(kdvSuresiGecti('', '2026-10'), false);
+  });
+
+  it('süresi geçen fiş toplama katılmaz, ayrıca sayılır; e-Fatura eşleştirmesi için ayı da istenmez', () => {
+    const eski = gonderilmis(fis('eski', '2024-05-10', 600, 100), '2026-11-05T10:00:00Z');
+    const gecenYil = gonderilmis(fis('gecen', '2025-12-10', 300, 50), '2026-11-05T10:00:00Z');
+    const k = kdvAyHesapla([], [], [eski, gecenYil], new Set(), '2026-10', '2026-12');
+    assert.equal(k.fis.kdv, 50);
+    assert.equal(k.fis.adet, 1);
+    assert.deepEqual(k.fis.suresiGecen, { kdv: 100, adet: 1 });
+    assert.deepEqual(devredenFisAylari([eski, gecenYil], '2026-10', '2026-12'), ['2025-12']);
+  });
+
+  it('süresi geçen fiş yoksa alan bulunmaz', () => {
+    assert.equal('suresiGecen' in kdvAyHesapla([], [], [], new Set(), '2026-10', '2026-12').fis, false);
   });
 });

@@ -1,5 +1,6 @@
 import { amountToInput, normalizeTrDate, parseAmount, todayTr, trDateToIso } from './format';
 import { categoryLabel } from './categories';
+import { fisKdvAyi, kdvSuresiGecti } from './kdvAy';
 import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError } from './receiptExtras';
 import type { FisKalemi, Kategori, ReceiptData, ReceiptField } from '../types/receipt';
 
@@ -128,7 +129,10 @@ export function formWarnings(v: ReceiptFormValues, today = new Date()): string[]
     if (date > start) warnings.push('Fiş tarihi ileri bir tarih. Tarihi kontrol edin.');
     const yearAgo = new Date(start);
     yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-    if (date < yearAgo) warnings.push('Fiş bir yıldan eski. Tarih doğru mu?');
+    const buAy = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
+    if (kdvSuresiGecti(iso, fisKdvAyi({ tarih: iso, muhasebe_gonderildi_at: null }, buAy))) {
+      warnings.push(`Fiş ${y} tarihli. KDV indirim süresi dolduğu için bu ay gönderilirse KDV'si indirilemez. Tarih doğru mu?`);
+    } else if (date < yearAgo) warnings.push('Fiş bir yıldan eski. Tarih doğru mu?');
   }
   const total = parseAmount(v.toplamTutar);
   const kdv = parseAmount(v.kdvYuzde1) + parseAmount(v.kdvYuzde10) + parseAmount(v.kdvYuzde20);

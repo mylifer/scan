@@ -1,9 +1,9 @@
-// GitHub Pages benzeri statik sunucu: /scan/yol → dist-e2e/yol(.html)
+// GitHub Pages benzeri statik sunucu: /scan/yol → <kök>/yol(.html)
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.woff2': 'font/woff2' };
 
 function startServer(root, port = 8799) {
   const server = http.createServer((req, res) => {

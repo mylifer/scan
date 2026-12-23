@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 
 import { Icon } from '../../../components/ui/Icon';
 import { ListRow, ListSection } from '../../../components/ui/List';
+import { useUserExtras } from '../../../hooks/useUserExtras';
+import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from '../../../lib/devredenKdv';
 import { HARIC_KEY, ayAraligi as ayGunleri } from '../../../lib/efaturaOzet';
 import { errorMessage } from '../../../lib/errors';
 import { capitalizeTr, formatTL, monthRange } from '../../../lib/format';
@@ -16,6 +18,7 @@ import { Badge } from '../../../components/web/Badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/web/Card';
 import { WebButton } from '../../../components/web/Button';
 import { WebPageHeader } from '../../../components/web/PageHeader';
+import { ayKdvSonucu } from '../../../services/efatura/aySonucu';
 import { donemGetir, kaliciDonemOku, qnbDurum } from '../../../services/efatura/donemCache';
 import { EFaturaError } from '../../../services/efatura/qnbEfatura';
 import { getKdvReceipts } from '../../../services/supabase/receiptsRepository';
@@ -48,6 +51,11 @@ export default function KdvScreen() {
    */
   const [qnbNot, setQnbNot] = useState<Record<string, { durum: 'yukleniyor' | 'hata'; at: number | null; mesaj?: string }>>({});
   const [haric, setHaric] = useState<ReadonlySet<string>>(new Set());
+
+  // Önceki dönemden devreden KDV: son beyannamedeki tutardan başlar, aradaki aylar hesaplanarak bulunur
+  const extras = useUserExtras();
+  const [devredenler, setDevredenler] = useState<Record<string, DevredenSonuc>>({});
+  const [yenileme, setYenileme] = useState(0);
 
   const ay = ayAraligi(offset);
   const kdv = sonuclar[ay.from];
@@ -131,14 +139,41 @@ export default function KdvScreen() {
     void yukle(false);
   }, [yukle]);
 
-  const sonucMetni = kdv ? (kdv.sonuc >= 0 ? 'Bu ay ödenecek KDV' : 'Sonraki aya devreden KDV') : '';
+  const kayit = extras?.devreden ?? null;
+  const devredenKey = `${ay.from}|${kayit ? `${kayit.ay}:${kayit.tutar}` : ''}`;
+  const kayitAy = kayit?.ay;
+  const kayitTutar = kayit?.tutar;
+  useEffect(() => {
+    let iptal = false;
+    const k = kayitAy !== undefined && kayitTutar !== undefined ? { ay: kayitAy, tutar: kayitTutar } : null;
+    void devredenHesapla(k, ay.from.slice(0, 7), (m) => ayKdvSonucu(m, haric)).then((d) => {
+      if (!iptal) setDevredenler((s) => ({ ...s, [devredenKey]: d }));
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [devredenKey, ay.from, kayitAy, kayitTutar, haric, yenileme]);
+  const devreden = extras ? devredenler[devredenKey] : undefined;
+  const devredenTutar = devreden?.durum === 'var' ? devreden.tutar : 0;
+  const sonuc = kdv ? netSonuc(kdv.sonuc, devredenTutar) : 0;
+  const devredenAciklama = !extras
+    ? 'Önceki dönemden devreden KDV bu hesapta yok.'
+    : devreden
+      ? devredenNotu(devreden)
+      : 'Önceki dönemden devreden KDV hesaplanıyor…';
+  const yenile = () => {
+    setYenileme((n) => n + 1);
+    return yukle(true);
+  };
+
+  const sonucMetni = kdv ? (sonuc >= 0 ? 'Bu ay ödenecek KDV' : 'Sonraki aya devreden KDV') : '';
 
   return (
     <ScrollView
       style={{ backgroundColor: theme.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingTop: wide ? 24 : 12, paddingHorizontal: wide ? 24 : 0, paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={() => yukle(true)} />}>
+      refreshControl={<RefreshControl refreshing={false} onRefresh={yenile} />}>
       {wide ? (
         <View style={{ maxWidth: 1200, width: '100%', alignSelf: 'center' }}>
           <WebPageHeader
@@ -148,7 +183,7 @@ export default function KdvScreen() {
               <WebButton
                 variant="outline"
                 icon={{ sf: 'arrow.clockwise', ion: 'reload' }}
-                onPress={() => yukle(true)}>
+                onPress={yenile}>
                 Yenile
               </WebButton>
             }
@@ -170,7 +205,7 @@ export default function KdvScreen() {
 
       {!kdv && !hata ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
-      {kdv && qnbNot[ay.from] ? <QnbDurumu not={qnbNot[ay.from]!} onRetry={() => yukle(true)} /> : null}
+      {kdv && qnbNot[ay.from] ? <QnbDurumu not={qnbNot[ay.from]!} onRetry={yenile} /> : null}
 
       {kdv ? (
         <View style={[styles.cards, wide && styles.cardsWide]}>
@@ -205,6 +240,9 @@ export default function KdvScreen() {
               kdv.fis.eslesen ? `${kdv.fis.eslesen} fiş bir e-Faturayla aynı alışveriş olduğu için iki kez sayılmadı.` : '',
               kdv.gelenEfatura.eksik ? `${kdv.gelenEfatura.eksik} e-Faturanın KDV bilgisi QNB'den gelmedi.` : '',
               kdv.iade.adet ? 'Kestiğim iade faturalarının KDV\'si, o alışları daha önce indirdiğim için buradan düşüldü.' : '',
+              kdv.fis.suresiGecen
+                ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`
+                : '',
               kdv.fis.adet ? 'Muhasebeciye gönderilen fişler gönderim ayından bir önceki aydan düşer; gönderilmeyenler bu ay gönderilecek varsayılır. Bu ay tarihli fişler kendi ayında kalır.' : '',
             ]
               .filter(Boolean)
@@ -221,13 +259,13 @@ export default function KdvScreen() {
                 {sonucMetni.toLocaleUpperCase('tr-TR')}
               </Text>
               {wide && (
-                <Badge variant={kdv.sonuc > 0 ? 'destructive' : 'success'}>
-                  {kdv.sonuc > 0 ? 'Ödenecek' : 'Devreden'}
+                <Badge variant={sonuc > 0 ? 'destructive' : 'success'}>
+                  {sonuc > 0 ? 'Ödenecek' : 'Devreden'}
                 </Badge>
               )}
             </View>
             <Text style={[styles.buyuk, tabular, { color: wide ? st.cardForeground : theme.background }]}>
-              {formatTL(Math.abs(kdv.sonuc))}
+              {formatTL(Math.abs(sonuc))}
             </Text>
             <View style={[styles.ayrinti, { borderTopColor: wide ? st.border : theme.background, opacity: wide ? 1 : 0.85 }]}>
               <View style={styles.satir}>
@@ -240,6 +278,14 @@ export default function KdvScreen() {
                   {kdv.dusulebilir >= 0 ? `−${formatTL(kdv.dusulebilir)}` : formatTL(-kdv.dusulebilir)}
                 </Text>
               </View>
+              {devreden?.durum === 'var' ? (
+                <View style={styles.satir}>
+                  <Text style={[t.subhead, { flexShrink: 1, color: wide ? st.mutedForeground : theme.background }]}>Önceki dönemden devreden KDV</Text>
+                  <Text style={[t.subhead, tabular, { color: wide ? st.cardForeground : theme.background, fontWeight: '600' }]}>
+                    {devreden.tutar > 0 ? `−${formatTL(devreden.tutar)}` : formatTL(0)}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -251,11 +297,19 @@ export default function KdvScreen() {
           <CardHeader>
             <CardTitle>Raporlar & Hızlı Erişim</CardTitle>
             <CardDescription>
-              Önceki aylardan devreden KDV bu hesapta yer almaz. Bilgi amaçlıdır; beyanname için muhasebecinize danışın.
+              {devredenAciklama} Bilgi amaçlıdır; beyanname için muhasebecinize danışın.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+              {extras ? (
+                <WebButton
+                  variant="outline"
+                  icon={{ sf: 'arrow.uturn.forward', ion: 'arrow-redo' }}
+                  onPress={() => router.push('/devreden-kdv')}>
+                  Devreden KDV
+                </WebButton>
+              ) : null}
               <WebButton
                 variant="outline"
                 icon={{ sf: 'doc.richtext.fill', ion: 'document-text' }}
@@ -278,7 +332,17 @@ export default function KdvScreen() {
           </CardContent>
         </Card>
       ) : (
-        <ListSection footer="Önceki aylardan devreden KDV bu hesapta yok. Bilgi amaçlıdır; beyanname için muhasebecinize danışın.">
+        <ListSection footer={`${devredenAciklama} Bilgi amaçlıdır; beyanname için muhasebecinize danışın.`}>
+          {extras ? (
+            <ListRow
+              title="Devreden KDV"
+              subtitle={kayit ? `${ayAdiYil(kayit.ay)} beyannamesinden` : 'Son beyannamenizdeki tutarı ekleyin'}
+              value={kayit ? formatTL(kayit.tutar) : undefined}
+              icon={{ sf: 'arrow.uturn.forward', ion: 'arrow-redo', color: theme.green }}
+              chevron
+              onPress={() => router.push('/devreden-kdv')}
+            />
+          ) : null}
           <ListRow
             title="Faturaları Gör"
             icon={{ sf: 'doc.richtext.fill', ion: 'document-text', color: theme.blue }}

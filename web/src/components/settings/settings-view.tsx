@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Card, Chip, Tabs, toast } from "@heroui/react";
 import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/layout/page-header";
@@ -24,10 +24,20 @@ import { ErrorLogTab } from "./error-log-tab";
 import { KalemTab } from "./kalem-tab";
 import { TrashTab } from "./trash-tab";
 
+const SEKMELER = ["genel", "cop-kutusu", "yedekleme", "kalemler", "hatalar"];
+
 export function SettingsView() {
   const { session } = useAuth();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
+  const [sekme, setSekme] = useState("genel");
+  // Bağlantıyla gelinen sekme (ör. /ayarlar/#yedekleme); adres çubuğu ilk çizimden sonra güncellenir
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      const s = window.location.hash.slice(1);
+      if (SEKMELER.includes(s)) setSekme(s);
+    });
+  }, []);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -49,7 +59,7 @@ export function SettingsView() {
         description="Hesabınızı yönetin, veri yedeklemesi yapın, silinen fişleri kurtarın ve sistem kayıtlarını inceleyin."
       />
 
-      <Tabs defaultSelectedKey="genel" className="space-y-6">
+      <Tabs selectedKey={sekme} onSelectionChange={(key) => setSekme(String(key))} className="space-y-6">
         <Tabs.ListContainer className="w-full md:w-auto">
           <Tabs.List aria-label="Ayarlar" className="w-full md:w-auto">
             <Tabs.Tab id="genel" className="gap-2 whitespace-nowrap">

@@ -28,6 +28,10 @@ describe('vergi takvimi', () => {
     assert.equal(all.length, 6);
   });
 
+  it('Ba-Bs formları listelenmez (Eylül 2024 döneminden itibaren kaldırıldı)', () => {
+    assert.ok(!taxDeadlines('2026-01-01', '2027-12-31').some((d) => /ba-?bs/i.test(`${d.kind} ${d.title}`)));
+  });
+
   it('yıllık gelir vergisi: 31 Mart beyan, 31 Temmuz 2. taksit', () => {
     assert.equal(find('yillik', '2026 yılı').date, '2027-03-31');
     assert.equal(find('yillik-taksit', '2026 yılı').date, '2027-08-02'); // 31 Temmuz Cumartesi
@@ -70,7 +74,7 @@ describe('vergi hatırlatma planı', () => {
     assert.equal(localDate(due).getTime(), new Date(2026, 9, 28, 9, 0).getTime());
     const gecici = plan.find((r) => r.id === 'tax-gecici-2026-11-17-before');
     assert.equal(gecici?.day, '2026-11-14');
-    assert.ok(!plan.some((r) => r.id.includes('muhtasar') || r.id.includes('babs')));
+    assert.ok(!plan.some((r) => r.id.includes('muhtasar')));
     assert.equal(new Set(plan.map((r) => r.id)).size, plan.length, 'kimlikler benzersiz');
     assert.ok(plan.length < 40, 'iOS 64 bildirim sınırının altında');
     // Kayan son gün (Nisan 2026 KDV → 1 Haziran) bildirimi kaymış güne göre

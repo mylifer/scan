@@ -1,6 +1,7 @@
 "use client";
 
 import { isoToTrDate } from "@shared/lib/format";
+import { yedekMetni } from "@shared/lib/userExtras";
 import {
   AlertCircle,
   Archive,
@@ -21,8 +22,12 @@ import {
   type RestorePlanPreview,
   type RestoreProgress,
 } from "@/lib/backup";
+import { markBackupDone, useUserExtras } from "@/lib/user-extras";
 
 export function BackupTab() {
+  const { extras, reload: reloadExtras } = useUserExtras();
+  const sonYedek = yedekMetni(extras);
+
   // Dışa aktarma durumu
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<BackupExportProgress | null>(null);
@@ -42,9 +47,16 @@ export function BackupTab() {
     setExportProgress({ done: 0, total: 1, status: "Başlatılıyor…" });
     try {
       const res = await exportFullBackup((p) => setExportProgress(p));
+      if (res.missingPhotos) {
+        // Fotoğrafı eksik yedek "alındı" sayılmaz; hatırlatma sürer
+        toast.warning(`Yedek indirildi ama ${res.missingPhotos} fotoğraf alınamadı. Bağlantınızı kontrol edip yeniden deneyin.`);
+        return;
+      }
       toast.success(
         `Yedek hazırlandı: ${res.receiptsCount} fiş ve ${res.photosCount} fotoğraf arşivlendi.`
       );
+      await markBackupDone();
+      await reloadExtras();
     } catch (err) {
       toast.danger(err instanceof Error ? err.message : "Yedek alınamadı.");
     } finally {
@@ -111,6 +123,7 @@ export function BackupTab() {
               <li>yedek.json (tüm fiş kayıtları ve manifest bilgisi)</li>
               <li>fotograflar/ (bulutta saklanan fiş görselleri)</li>
             </ul>
+            {sonYedek ? <p className="font-medium text-foreground">Son yedek: {sonYedek.toLocaleLowerCase("tr-TR")}</p> : null}
           </div>
 
           {exporting && exportProgress && (

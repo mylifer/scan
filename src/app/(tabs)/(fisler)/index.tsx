@@ -18,6 +18,7 @@ import { SearchField } from '../../../components/ui/SearchField';
 import { Toolbar, useToolbarHeight } from '../../../components/ui/Toolbar';
 import { useDrafts } from '../../../hooks/useDrafts';
 import { useMonthlySummary } from '../../../hooks/useMonthlySummary';
+import { useUserExtras } from '../../../hooks/useUserExtras';
 import { confirmDestructive, showActionSheet } from '../../../lib/actionSheet';
 import { showCategoryPicker } from '../../../lib/categoryPicker';
 import { showSentSheet } from '../../../lib/bulkSent';
@@ -39,6 +40,7 @@ import { WebInput } from '../../../components/web/Input';
 import { WebPageHeader } from '../../../components/web/PageHeader';
 import { ReceiptTable } from '../../../components/web/ReceiptTable';
 import { showToast } from '../../../lib/toast';
+import { yedekGerekli, yedekMetni } from '../../../lib/userExtras';
 import { compareWithPreviousMonth } from '../../../lib/trend';
 import { VERSION_LABEL } from '../../../lib/version';
 import { reloadApp, useWebUpdateAvailable } from '../../../lib/webUpdate';
@@ -62,6 +64,7 @@ export default function DashboardScreen() {
   const { drafts, processor } = useDrafts();
   const updateAvailable = useWebUpdateAvailable();
   const budget = useMonthlyBudget();
+  const extras = useUserExtras();
   // Önceki oturumda (uygulama kapanınca) yüklenemeden kalan toplu çekim fotoğraflarını yüklemeye devam et
   useEffect(() => {
     // Süresi (30 gün) dolan silinmiş fişleri kalıcı olarak temizle
@@ -381,6 +384,18 @@ export default function DashboardScreen() {
             subtitle="Yeni kategoriler, fiş no, VKN, not ve etiketler"
             icon={{ sf: 'tag.fill', ion: 'pricetag', color: theme.purple }}
             onPress={() => router.push('/setup-categories')}
+            chevron
+          />
+        </ListSection>
+      )}
+
+      {!!s?.fisler.length && yedekGerekli(extras) && (
+        <ListSection>
+          <ListRow
+            title="Yedek alma zamanı"
+            subtitle={extras?.sonYedekAt ? `Son yedek ${yedekMetni(extras)}` : 'Fişlerinizin yedeği henüz alınmadı'}
+            icon={{ sf: 'icloud.and.arrow.up.fill', ion: 'cloud-upload', color: theme.blue }}
+            onPress={() => router.navigate('/settings')}
             chevron
           />
         </ListSection>

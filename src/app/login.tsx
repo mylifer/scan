@@ -15,9 +15,10 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'signin' | 'signup' | 'reset' | null>(null);
+  const [busy, setBusy] = useState<'signin' | 'reset' | null>(null);
 
-  async function submit(mode: 'signin' | 'signup') {
+  // Yeni üye kaydı Supabase'de kapalı (kişisel uygulama); hesap gerekirse Supabase panelinden eklenir
+  async function submit() {
     // Klavyedeki "Git" tuşu düğmeden bağımsız çağırır; istek sürerken ikinci kez gönderme
     if (busy) return;
     if (!email.trim() || password.length < 6) {
@@ -25,16 +26,12 @@ export default function LoginScreen() {
       showAlert('Eksik bilgi', 'Geçerli bir e-posta ve en az 6 karakterli bir şifre girin.');
       return;
     }
-    setBusy(mode);
-    const credentials = { email: email.trim(), password };
-    const { data, error } =
-      mode === 'signin' ? await supabase.auth.signInWithPassword(credentials) : await supabase.auth.signUp(credentials);
+    setBusy('signin');
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(null);
     if (error) {
       haptics.error();
-      showAlert(mode === 'signin' ? 'Giriş yapılamadı' : 'Hesap oluşturulamadı', errorMessage(error));
-    } else if (mode === 'signup' && !data.session) {
-      showAlert('E-postanızı kontrol edin', 'Hesabınızı doğrulamak için gönderilen bağlantıya dokunun.');
+      showAlert('Giriş yapılamadı', errorMessage(error));
     } else {
       haptics.success();
     }
@@ -98,15 +95,14 @@ export default function LoginScreen() {
             autoComplete="password"
             textContentType="password"
             returnKeyType="go"
-            onSubmitEditing={() => submit('signin')}
+            onSubmitEditing={submit}
             value={password}
             onChangeText={setPassword}
           />
         </View>
 
         <View style={{ gap: 8 }}>
-          <Button title="Giriş Yap" onPress={() => submit('signin')} loading={busy === 'signin'} disabled={busy === 'signup'} />
-          <Button title="Hesap Oluştur" variant="plain" onPress={() => submit('signup')} loading={busy === 'signup'} disabled={busy === 'signin'} />
+          <Button title="Giriş Yap" onPress={submit} loading={busy === 'signin'} />
           <Button title="Şifremi Unuttum" variant="plain" onPress={forgot} loading={busy === 'reset'} disabled={!!busy && busy !== 'reset'} />
         </View>
       </ScrollView>

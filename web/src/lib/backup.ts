@@ -38,7 +38,7 @@ export interface BackupExportProgress {
 /** Tüm fişleri ve fotoğraflarını .zip olarak indirir */
 export async function exportFullBackup(
   onProgress?: (progress: BackupExportProgress) => void
-): Promise<{ receiptsCount: number; photosCount: number }> {
+): Promise<{ receiptsCount: number; photosCount: number; missingPhotos: number }> {
   onProgress?.({ done: 0, total: 1, status: "Fiş kayıtları alınıyor…" });
 
   const receipts = await listReceipts();
@@ -98,7 +98,7 @@ export async function exportFullBackup(
     throw zipError;
   }
 
-  return { receiptsCount: receipts.length, photosCount: saved.size };
+  return { receiptsCount: receipts.length, photosCount: saved.size, missingPhotos: totalPhotos - saved.size };
 }
 
 export interface RestorePlanPreview {

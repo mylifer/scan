@@ -1,8 +1,9 @@
 "use client";
 
+import { ayAdiYil, aySonucu, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from "@shared/lib/devredenKdv";
 import { formatTL } from "@shared/lib/format";
 import { ayEkle, devredenFisAylari, kdvAyHesapla, type KdvAy } from "@shared/lib/kdvAy";
-import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir } from "@shared/lib/kdvYukle";
+import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir, QNB_TIMEOUT_MS } from "@shared/lib/kdvYukle";
 import { withTimeout } from "@shared/lib/retry";
 import type { ReceiptRecord } from "@shared/types/receipt";
 import {
@@ -12,6 +13,7 @@ import {
   Clock,
   FileSpreadsheet,
   Info,
+  Pencil,
   Receipt,
   RefreshCw,
   TrendingDown,
@@ -22,6 +24,8 @@ import { Alert, Button, Card, Chip, Skeleton, Spinner, toast } from "@heroui/rea
 import { PageHeader } from "@/components/layout/page-header";
 import { fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
 import { listReceiptsForKdv } from "@/lib/receipts";
+import { useUserExtras } from "@/lib/user-extras";
+import { DevredenDialog } from "./devreden-dialog";
 
 /** "2026-09" ayının bu aya göre offset'i (getMonthBounds / önbellek anahtarları offset ile çalışır) */
 function ayOffset(ay: string): number {
@@ -34,6 +38,20 @@ function ayOffset(ay: string): number {
 /** Devreden fişlerin aylarının tarayıcıda kayıtlı gelen e-Faturaları */
 function kayitliOnceki(ay: string): EFatura[] | null {
   return readPersistedDonem("gelen", ayOffset(ay))?.data.faturalar ?? null;
+}
+
+/** Bir ayın devredensiz KDV sonucu (devreden KDV zinciri için); e-Faturaları alınamıyorsa null */
+function ayKdvSonucu(ay: string): Promise<number | null> {
+  return aySonucu(ay, {
+    fisler: (a) => withTimeout(listReceiptsForKdv({ from: `${a}-01`, to: `${ayEkle(a, 1)}-01` }), FIS_TIMEOUT_MS, "Fiş sorgusu"),
+    donem: async (yon, a) => {
+      try {
+        return (await withTimeout(fetchDonemFaturalar(yon, ayOffset(a)), QNB_TIMEOUT_MS, "QNB")).faturalar;
+      } catch {
+        return readPersistedDonem(yon, ayOffset(a))?.data.faturalar ?? null;
+      }
+    },
+  });
 }
 
 export function KdvView() {
@@ -142,6 +160,7 @@ export function KdvView() {
     setRefreshing(true);
     try {
       const key = activeKey;
+      setYenileme((n) => n + 1);
       await yukleKdv(true, () => activeKeyRef.current !== key);
     } finally {
       setRefreshing(false);
@@ -154,8 +173,31 @@ export function KdvView() {
     return kdvAyHesapla(state.gelen, state.giden, state.fisler, undefined, monthInfo.baslangic.slice(0, 7), undefined, state.oncekiGelen);
   }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.oncekiGelen, monthInfo.baslangic]);
 
-  const isOdenecek = (kdv?.sonuc ?? 0) > 0;
-  const isDevreden = (kdv?.sonuc ?? 0) < 0;
+  // Önceki dönemden devreden KDV: son beyannamedeki tutardan başlar, aradaki aylar hesaplanarak bulunur
+  const { extras, reload: reloadExtras } = useUserExtras();
+  const [devredenler, setDevredenler] = useState<Record<string, DevredenSonuc>>({});
+  const [yenileme, setYenileme] = useState(0);
+  const [duzenle, setDuzenle] = useState(false);
+  const kayit = extras?.devreden ?? null;
+  const hedefAy = monthInfo.baslangic.slice(0, 7);
+  const devredenKey = `${hedefAy}|${kayit ? `${kayit.ay}:${kayit.tutar}` : ""}`;
+  const kayitAy = kayit?.ay;
+  const kayitTutar = kayit?.tutar;
+  useEffect(() => {
+    let iptal = false;
+    const k = kayitAy !== undefined && kayitTutar !== undefined ? { ay: kayitAy, tutar: kayitTutar } : null;
+    void devredenHesapla(k, hedefAy, ayKdvSonucu).then((d) => {
+      if (!iptal) setDevredenler((s) => ({ ...s, [devredenKey]: d }));
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [devredenKey, hedefAy, kayitAy, kayitTutar, yenileme]);
+  const devreden = extras ? devredenler[devredenKey] : undefined;
+  const sonuc = netSonuc(kdv?.sonuc ?? 0, devreden?.durum === "var" ? devreden.tutar : 0);
+
+  const isOdenecek = sonuc > 0;
+  const isDevreden = sonuc < 0;
 
   return (
     <div className="space-y-6">
@@ -264,7 +306,7 @@ export function KdvView() {
             {loading ? (
               <Skeleton className="h-9 w-48" />
             ) : kdv ? (
-              `${formatTL(Math.abs(kdv.sonuc))}`
+              `${formatTL(Math.abs(sonuc))}`
             ) : (
               "—"
             )}
@@ -273,15 +315,48 @@ export function KdvView() {
             {loading ? (
               <Skeleton className="h-4 w-72" />
             ) : isOdenecek ? (
-              "Kestiğiniz faturalardaki KDV, indirilecek KDV'den fazla olduğu için bu tutarın devlete ödenmesi beklenir."
+              "Kestiğiniz faturalardaki KDV, indirilecek ve devreden KDV'den fazla olduğu için bu tutarın devlete ödenmesi beklenir."
             ) : isDevreden ? (
-              "İndirilecek KDV, hesaplanan KDV'den fazla olduğu için kalan tutar bir sonraki aya devreder."
+              "İndirilecek ve devreden KDV, hesaplanan KDV'den fazla olduğu için kalan tutar bir sonraki aya devreder."
             ) : (
               "Hesaplanan ve indirilecek KDV tutarları birbirine eşittir."
             )}
           </Card.Description>
         </Card.Header>
       </Card>
+
+      {/* Önceki dönemden devreden KDV (kurulum yapılmadıysa gösterilmez) */}
+      {extras ? (
+        <Card>
+          <Card.Header>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Card.Title>Önceki Dönemden Devreden KDV</Card.Title>
+              <Button size="sm" variant="outline" className="gap-1.5" onPress={() => setDuzenle(true)}>
+                <Pencil className="size-3.5" />
+                {kayit ? `${ayAdiYil(kayit.ay)} beyannamesi: ${formatTL(kayit.tutar)}` : "Devreden KDV Ekle"}
+              </Button>
+            </div>
+            <Card.Description>{devreden ? devredenNotu(devreden) : "Devreden KDV hesaplanıyor…"}</Card.Description>
+          </Card.Header>
+          {devreden?.durum === "var" && kdv && !loading ? (
+            <Card.Content className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted">Bu ayın farkı (hesaplanan − indirilecek):</span>
+                <span className="tabular-nums">{formatTL(kdv.sonuc)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">Önceki dönemden devreden:</span>
+                <span className="tabular-nums">{devreden.tutar > 0 ? `−${formatTL(devreden.tutar)}` : formatTL(0)}</span>
+              </div>
+              <div className="flex justify-between border-t pt-2 font-semibold">
+                <span>{isDevreden ? "Sonraki aya devreden:" : "Tahmini ödenecek:"}</span>
+                <span className="tabular-nums">{formatTL(Math.abs(sonuc))}</span>
+              </div>
+            </Card.Content>
+          ) : null}
+        </Card>
+      ) : null}
+      {duzenle ? <DevredenDialog kayit={kayit} onClose={() => setDuzenle(false)} onSaved={reloadExtras} /> : null}
 
       {/* İki Sütunlu Ayrıntı: Kestiğim KDV vs Düşülebilir KDV */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -354,7 +429,7 @@ export function KdvView() {
                 </span>
               </div>
 
-              {/* Önceki aylardan devreden KDV kalemleri */}
+              {/* Daha eski tarihli olup bu dönemde indirilen fişler */}
               {kdv?.fis.devredenler?.map((d) => (
                 <div key={d.ay} className="flex justify-between text-muted">
                   <span className="flex items-center gap-1.5">
@@ -383,6 +458,16 @@ export function KdvView() {
               </div>
             </div>
 
+            {kdv?.fis.suresiGecen ? (
+              <div className="flex items-center gap-1.5 text-xs text-muted">
+                <Clock className="size-3.5 shrink-0 text-amber-500" />
+                <span>
+                  {kdv.fis.suresiGecen.adet} fişin KDV&apos;si ({formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin
+                  yılını izleyen yılın sonunda doluyor.
+                </span>
+              </div>
+            ) : null}
+
             {(kdv?.fis.eslesen ?? 0) > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-muted">
                 <Info className="size-3.5 text-accent shrink-0" />
@@ -406,7 +491,8 @@ export function KdvView() {
             Hesaplanan KDV (Beyan) ile İndirilecek KDV (Gelen faturalar + Fişler − İadeler) arasındaki fark alınır.
             Muhasebeciye bir ay içinde gönderilen fişler bir önceki ayın KDV&apos;sinden düşer (Kasım&apos;da gönderilen → Ekim).
             Henüz gönderilmemiş fişler de bu ay gönderilecekleri varsayılarak bir önceki ayda gösterilir; bu ay tarihli fişler ise kendi ayında kalır.
-            Daha eski tarihli fişler devreden KDV kalemi olarak ayrıca listelenir.
+            Daha eski tarihli fişler kendi ayının adıyla ayrıca listelenir. Son beyannamenizden devreden KDV varsa sonuçtan düşülür.
+            Bilgi amaçlıdır; beyanname için muhasebecinize danışın.
           </p>
         </Card.Content>
       </Card>

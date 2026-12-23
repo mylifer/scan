@@ -9,6 +9,7 @@ import { WebButton } from '../../../components/web/Button';
 import { WebPageHeader } from '../../../components/web/PageHeader';
 import { WebSwitch } from '../../../components/web/Switch';
 import { useAuth } from '../../../hooks/useAuth';
+import { useUserExtras } from '../../../hooks/useUserExtras';
 import { confirmDestructive, showActionSheet } from '../../../lib/actionSheet';
 import { showAlert } from '../../../lib/alert';
 import { errorMessage } from '../../../lib/errors';
@@ -19,6 +20,8 @@ import { tabular, type as t, useShadcnTheme, useTheme } from '../../../lib/theme
 import { HOST_APP_NAME, VERSION_LABEL } from '../../../lib/version';
 import { useMonthlyBudget } from '../../../lib/budget';
 import { showToast } from '../../../lib/toast';
+import { yedekGerekli, yedekMetni } from '../../../lib/userExtras';
+import { markBackupDone } from '../../../services/supabase/extrasRepository';
 import { disableReminder, enableReminder, isReminderEnabled, remindersSupported } from '../../../services/reminders/taxReminders';
 import { disableMonthlySummary, enableMonthlySummary, isMonthlySummaryEnabled } from '../../../services/reminders/monthlySummary';
 import { applyRestore, createBackup, previewRestore } from '../../../services/backup/backup';
@@ -130,6 +133,12 @@ export default function SettingsScreen() {
     }
   }
 
+  const extras = useUserExtras();
+  /** Bu ekranda alınan yedek: buluttaki kayıt yeniden okunana kadar gösterilir */
+  const [yeniYedekAt, setYeniYedekAt] = useState<string | null>(null);
+  const yedekBilgisi = extras && yeniYedekAt ? { ...extras, sonYedekAt: yeniYedekAt } : extras;
+  const sonYedek = yedekMetni(yedekBilgisi);
+
   /** Yedekleme / geri yükleme sürerken satırda gösterilen ilerleme */
   const [backupStatus, setBackupStatus] = useState<{ kind: 'backup' | 'restore'; text: string } | null>(null);
 
@@ -143,6 +152,9 @@ export default function SettingsScreen() {
       if (r.failedPhotos) {
         showAlert('Yedek oluşturuldu', `${r.receipts} fiş yedeklendi. ${r.failedPhotos} fotoğraf indirilemedi; bu fişler fotoğrafsız yedeklendi.`);
       } else {
+        // Fotoğrafı eksik yedek "alındı" sayılmaz; hatırlatma sürer
+        void markBackupDone();
+        setYeniYedekAt(new Date().toISOString());
         showToast(`${r.receipts} fiş ve ${r.photos} fotoğraf yedeklendi`);
       }
     } catch (e) {
@@ -310,7 +322,7 @@ export default function SettingsScreen() {
                 <CardHeader>
                   <CardTitle>Yedekleme & Geri Yükleme</CardTitle>
                   <CardDescription>
-                    Tüm fişler ve fotoğrafları tek bir arşiv dosyasına yedeklenir. Geri yüklerken mevcut fişler mükerrer eklenmez.
+                    Tüm fişler ve fotoğrafları tek bir arşiv dosyasına yedeklenir. Geri yüklerken mevcut fişler mükerrer eklenmez.{sonYedek ? ` Son yedek: ${sonYedek.toLocaleLowerCase('tr-TR')}.` : ''}
                   </CardDescription>
                 </CardHeader>
                 <CardContent style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
@@ -548,6 +560,7 @@ export default function SettingsScreen() {
             footer="Tüm fişler ve fotoğrafları tek bir dosyaya kaydedilir; iPhone'da Dosyalar → iCloud Drive'a kaydedebilirsiniz. Geri yüklerken hesabınızda zaten olan fişler atlanır, hiçbir fiş silinmez.">
             <ListRow
               title="Tam Yedek Al"
+              subtitle={sonYedek ? `Son yedek: ${sonYedek.toLocaleLowerCase('tr-TR')}${yedekGerekli(yedekBilgisi) ? ' · yenileyin' : ''}` : undefined}
               icon={{ sf: 'icloud.and.arrow.up.fill', ion: 'cloud-upload', color: theme.blue }}
               onPress={backup}
               disabled={!!backupStatus}
