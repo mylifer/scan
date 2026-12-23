@@ -1,7 +1,7 @@
 import type { ReceiptData } from '../../types/receipt';
 import { parseReceiptJson } from './parseReceiptJson';
 import { receiptJsonSchema, receiptSystemPrompt, RECEIPT_USER_PROMPT } from './receiptPrompt';
-import { type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
+import { faaliyetsiz, type FaaliyetGetir, type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
 
 /** supabase.functions.invoke ile aynı biçim (testte sahtelenebilsin diye dışarıdan verilir) */
 export type InvokeFn = (
@@ -17,11 +17,15 @@ export class EdgeFunctionVisionAdapter implements VisionService {
   readonly providerName = 'Gemini (sunucu)';
   readonly modelLabel = 'gemini-2.5-flash (+3 yedek, sunucuda)';
 
-  constructor(private readonly invoke: InvokeFn) {}
+  constructor(
+    private readonly invoke: InvokeFn,
+    private readonly faaliyetGetir: FaaliyetGetir = faaliyetsiz,
+  ) {}
 
   async analyzeReceipt(image: ReceiptImage, signal?: AbortSignal): Promise<ReceiptData> {
+    const faaliyet = await this.faaliyetGetir();
     const { data, error } = await this.invoke('analyze-receipt', {
-      body: { image: image.base64, mimeType: image.mimeType, system: receiptSystemPrompt(), user: RECEIPT_USER_PROMPT, schema: receiptJsonSchema() },
+      body: { image: image.base64, mimeType: image.mimeType, system: receiptSystemPrompt(undefined, faaliyet), user: RECEIPT_USER_PROMPT, schema: receiptJsonSchema(undefined, faaliyet) },
       signal,
     });
     if (error) {

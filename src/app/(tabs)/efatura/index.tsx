@@ -11,6 +11,7 @@ import { StatTiles } from '../../../components/ui/Columns';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Icon } from '../../../components/ui/Icon';
 import { ListRow, ListSection } from '../../../components/ui/List';
+import { useFaturaIsaretleri } from '../../../hooks/useFaturaIsaretleri';
 import { showActionSheet } from '../../../lib/actionSheet';
 import { HARIC_KEY } from '../../../lib/efaturaOzet';
 import { EFATURA_SORT_KEY, EFATURA_SORTS, type EFaturaSort, isEFaturaSort, sortEFaturalar } from '../../../lib/efaturaSort';
@@ -26,6 +27,8 @@ import { WebButton } from '../../../components/web/Button';
 import { WebPageHeader } from '../../../components/web/PageHeader';
 import { TabsList, TabsTrigger } from '../../../components/web/Tabs';
 import { exportEFaturaExcel, exportEFaturaPdfs } from '../../../services/efatura/efaturaExport';
+import { faturaDurumu, faturaIsareti, faturaIsaretNotu } from '../../../services/efatura/faturaIsaretleri';
+import { faturaIsaretDeposu } from '../../../services/efatura/isaretDeposu';
 import { type EFatura, EFaturaError, type Kontrol, totalsByCurrency, type Yon } from '../../../services/efatura/qnbEfatura';
 import { donemCache as cache, donemGetir, type Donem, qnbDurum } from '../../../services/efatura/donemCache';
 
@@ -241,6 +244,15 @@ export default function EFaturaScreen() {
   useEffect(() => {
     if (!items && !errors[key] && !qnbDurum.loginFailed) void fetchList(key, yon, range.from, range.to);
   }, [items, errors, key, yon, range.from, range.to, fetchList]);
+
+  // Gelen faturaların faaliyet işaretleri; bakılmamış faturalar arka planda bir kez kontrol edilir
+  const isaret = useFaturaIsaretleri();
+  useEffect(() => {
+    if (yon === 'gelen' && items && !qnbDurum.loginFailed) void faturaIsaretDeposu.yukle(items);
+  }, [yon, items, isaret.surum]);
+  const isaretNotu = yon === 'gelen' ? faturaIsaretNotu(items ?? [], isaret.isaretler) : null;
+  const isaretDurumu =
+    yon !== 'gelen' ? null : isaret.kalan ? `Faaliyetinizle ilişkisi kontrol ediliyor: ${isaret.kalan} fatura kaldı` : isaret.hata ? 'Faaliyet kontrolü tamamlanamadı; sonraki açılışta sürer.' : null;
 
   // Son 12 ayın gelen/giden e-Fatura sayılarını QNB'ninkiyle karşılaştırır (sırayla, giriş hatasında durur)
   const [denetim, setDenetim] = useState<DenetimSatiri[] | null>(null);
@@ -459,9 +471,21 @@ export default function EFaturaScreen() {
               ) : null}
             </ListSection>
           )}
+          {isaretNotu || isaretDurumu ? (
+            <ListSection header="Faaliyet kontrolü">
+              <ListRow
+                title={isaretNotu ?? isaretDurumu!}
+                subtitle={isaretNotu && isaretDurumu ? isaretDurumu : undefined}
+                cokSatir
+                icon={{ sf: 'flag.fill', ion: 'flag', color: theme.orange }}
+                accessory={isaret.kalan ? <ActivityIndicator /> : undefined}
+              />
+            </ListSection>
+          ) : null}
           {wide ? (
             <>
               <EFaturaTable
+                isaretler={yon === 'gelen' ? isaret.isaretler : undefined}
                 items={sortEFaturalar(items, siralama)}
                 yon={yon}
                 siralama={siralama}
@@ -502,6 +526,8 @@ export default function EFaturaScreen() {
                   }}
                   title={f.unvan}
                   subtitle={[
+                    // Dar ekranda satır sondan kesilir: işaret başta durur
+                    yon === 'gelen' ? { tam: 'Faaliyet dışı', kismi: 'Kısmen faaliyet dışı', yok: '' }[faturaDurumu(faturaIsareti(isaret.isaretler, f))] : '',
                     dayMonth(f.tarih),
                     f.belgeNo,
                     f.tip === 'IADE' ? 'İade' : '',

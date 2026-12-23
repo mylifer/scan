@@ -1,7 +1,7 @@
 "use client";
 
 import { allCategories, categoryLabel } from "@shared/lib/categories";
-import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretli, KDV_DISI, kdvDisiToplam } from "@shared/lib/fisIsareti";
+import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretiVar, isaretli, KDV_DISI, kdvDisiToplam, KISMEN_ETIKETI, kismenFaaliyetDisi } from "@shared/lib/fisIsareti";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { periodRange, stepPeriod, switchMode, type Period } from "@shared/lib/period";
 import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras";
@@ -541,7 +541,7 @@ export function ReceiptsView() {
               {ISARETLER.map((i) => (
                 <Dropdown.Item key={i} id={i} textValue={ISARET_ETIKETLERI[i]}>
                   <Label className="text-xs">{ISARET_ETIKETLERI[i]}</Label>
-                  <span className="text-[11px] text-muted tabular-nums">{rows.filter((r) => isaretli(r, i)).length}</span>
+                  <span className="text-[11px] text-muted tabular-nums">{rows.filter((r) => isaretiVar(r, i)).length}</span>
                   <Dropdown.ItemIndicator className="ms-auto" />
                 </Dropdown.Item>
               ))}
@@ -688,9 +688,10 @@ export function ReceiptsView() {
                   }}
                 >
                   {ISARETLER.flatMap((i) => {
-                    const adet = selectedRows.filter((r) => isaretli(r, i)).length;
+                    const adet = selectedRows.filter((r) => isaretiVar(r, i)).length;
+                    const eksik = selectedRows.some((r) => !isaretli(r, i));
                     return [
-                      ...(adet < selectedRows.length
+                      ...(eksik
                         ? [
                             <Dropdown.Item key={`koy|${i}`} id={`koy|${i}`} textValue={ISARET_ETIKETLERI[i]}>
                               <Label className="text-xs">{ISARET_ETIKETLERI[i]}</Label>
@@ -833,6 +834,9 @@ export function ReceiptsView() {
                               {ISARET_ETIKETLERI[i]}
                             </Chip>
                           ))}
+                          {kismenFaaliyetDisi(r) ? (
+                            <Chip size="sm" variant="soft" color="warning" className="whitespace-nowrap">{KISMEN_ETIKETI}</Chip>
+                          ) : null}
                         </div>
                       </Table.Cell>
 

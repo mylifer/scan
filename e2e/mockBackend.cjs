@@ -47,12 +47,14 @@ function filterRows(rows, sp) {
  * @param opts.receipts başlangıç fişleri; opts.schema veritabanı kurulum sürümü (0 = kurulum yok);
  *        opts.gemini (çağrı no) => yanıt nesnesi ya da { status } hata; opts.delay (url) => ms
  *        opts.extras: user_extras satırları (verilmezse 010 kurulumu yapılmamış sayılır)
+ *        opts.tables: ek tablolar { ad: satırlar } (ör. receipt_items, efatura_isaretleri; verilmezse kurulum yapılmamış sayılır)
+ *        opts.analyze (istek gövdesi) => fiş okuma yanıtı (analyze-receipt; web paneli)
  *        opts.or (satırlar) => or=... sorgusunun yanıtı (ör. KDV fişleri; varsayılan boş)
  *        opts.efatura (istek gövdesi) => { status?, body } (qnb-efatura sunucu fonksiyonu)
  */
 async function installBackend(page, opts = {}) {
   const state = {
-    db: { receipts: [...(opts.receipts ?? [])], receipt_drafts: [], receipt_trash: [], receipt_categories: [...(opts.categories ?? []).map((ad, i) => ({ id: `cat${i}`, ad, created_at: new Date(i).toISOString() }))], app_errors: [], ...(opts.extras ? { user_extras: [...opts.extras] } : {}) },
+    db: { receipts: [...(opts.receipts ?? [])], receipt_drafts: [], receipt_trash: [], receipt_categories: [...(opts.categories ?? []).map((ad, i) => ({ id: `cat${i}`, ad, created_at: new Date(i).toISOString() }))], app_errors: [], ...(opts.extras ? { user_extras: [...opts.extras] } : {}), ...(opts.tables ?? {}) },
     storage: new Map(),
     log: [],
     geminiCalls: 0,
@@ -113,7 +115,18 @@ async function installBackend(page, opts = {}) {
         const body = JSON.parse(req.postData());
         // upsert: çakışan satır varsa yalnızca gönderilen sütunlar güncellenir
         const anahtar = url.searchParams.get('on_conflict');
-        const varolan = anahtar && !Array.isArray(body) ? state.db[t].find((r) => r[anahtar] === body[anahtar]) : undefined;
+        if (Array.isArray(body)) {
+          const kolonlar = (anahtar ?? '').split(',').filter((k) => k && k !== 'user_id');
+          const atla = (req.headers()['prefer'] || '').includes('ignore-duplicates');
+          for (const b of body) {
+            const v = kolonlar.length ? state.db[t].find((r) => kolonlar.every((k) => r[k] === b[k])) : undefined;
+            if (!v) state.db[t].push({ id: `id${++n}`, user_id: state.userId, ...b });
+            else if (!atla) Object.assign(v, b);
+          }
+          state.log.push(`UPSERT ${t} ${body.length}`);
+          return json(route, body, 201);
+        }
+        const varolan = anahtar ? state.db[t].find((r) => r[anahtar] === body[anahtar]) : undefined;
         if (varolan) {
           Object.assign(varolan, body);
           state.log.push(`UPSERT ${t}`);
@@ -162,6 +175,9 @@ async function installBackend(page, opts = {}) {
       prefixes.forEach((p) => state.storage.delete(p));
       state.log.push(`STORAGE DELETE ${prefixes.length}`);
       return json(route, []);
+    }
+    if (path === '/functions/v1/analyze-receipt' && m === 'POST' && opts.analyze) {
+      return json(route, { text: JSON.stringify(opts.analyze(JSON.parse(req.postData() || '{}'))) });
     }
     if (path === '/functions/v1/qnb-efatura' && m === 'POST') {
       const body = JSON.parse(req.postData() || '{}');

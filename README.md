@@ -17,6 +17,7 @@ Türkiye'deki POS fişlerini kamerayla okuyup gider ve KDV takibi yapan Expo (Re
 - **Fiş detayı:** Düzenleme, tam ekran yakınlaştırılabilir fotoğraf, paylaşma, mükerrer fiş ve şüpheli KDV uyarıları
 - **Dışa aktarma:** Excel (.xlsx; her fişin yanında fotoğrafı, tıklayınca kendi sayfasında tam boyutu; çok aylı dönemlerde "Aylar" sayfası) ve Muhasebe Paketi (Excel + tüm fotoğraflar, ZIP; akış olarak üretilir)
 - **Fiş kalemleri:** Ürün satırları fiş okunurken aynı istekte okunur (kota harcamaz) ve fiş detayında listelenir. Eski fişler, Gemini günlük kotası yenilenmeden önceki saatte o gün kullanılmayan kotayla sunucuda okunur (`009_receipt_items.sql`, `supabase/functions/kalem-doldur`); Ayarlar → Fiş Kalemleri'nde deneme yapılabilir
+- **Faaliyet kontrolü:** Ayarlar'a vergi levhanızdaki faaliyeti yazınca, okunan fişlerdeki ve gelen e-Faturalardaki ilgisiz ürünler kendiliğinden "faaliyet dışı" işaretlenir (`011_faaliyet.sql`); işaret bilgidir, KDV hesabını değiştirmez
 - **KDV dengesi:** Ay ay kestiğim / düşebileceğim KDV, son beyannameden devreden KDV (`010_user_extras_yedek.sql`); e-Faturasıyla aynı alışveriş olan fişler (geç gönderilenler dahil) iki kez sayılmaz
 - **Fiş işaretleri:** "Faaliyet dışı" (hatırlatma, hesabı değiştirmez) ve "KDV'ye dahil değil" (harcamada kalır, KDV hesabına katılmaz); tek tek ya da toplu, süzülebilir ve geri alınabilir
 - **Ayarlar:** Hesap, aylık bütçe (hesaba kaydedilir, web paneliyle ortak; `008_user_settings.sql`), KDV hatırlatıcısı (iPhone, her ayın 25'i), depolama kullanımı, kategoriler, yapay zekâ modeli, hata kayıtları (telefon ve web hataları birlikte), sürüm bilgisi
@@ -74,7 +75,7 @@ iş akışını **ref** kutusuna commit kodunu yazarak çalıştırın (ayrınt�
    Uygulamada üye olma ekranı yoktur: **Authentication > Users > Add user** ile kendi hesabınızı ekleyin ve
    **Authentication > Sign In / Providers** sayfasında "Allow new users to sign up" ayarını kapatın.
 3. **Project Settings > API** sayfasından Project URL ve Publishable key (ya da eski adıyla `anon` key) değerlerini alın.
-4. Sonraki kurulumlar (`002`–`010`) Actions → **"Veritabanı kurulumu"** iş akışıyla uygulanır (yalnız ekleme yapar,
+4. Sonraki kurulumlar (`002`–`011`) Actions → **"Veritabanı kurulumu"** iş akışıyla uygulanır (yalnız ekleme yapar,
    fişlere dokunmaz, tekrar çalıştırılabilir). Kurulmamış bir özellik varsa uygulama eski davranışla çalışmaya devam eder.
 
 ### 2. Ortam değişkenleri

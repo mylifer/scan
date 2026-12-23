@@ -2,7 +2,7 @@ import { errorMessage } from '../../lib/errors';
 import type { ReceiptData } from '../../types/receipt';
 import { parseReceiptJson } from './parseReceiptJson';
 import { receiptSystemPrompt, RECEIPT_USER_PROMPT } from './receiptPrompt';
-import { type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
+import { faaliyetsiz, type FaaliyetGetir, type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
 
 export const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-5';
 
@@ -16,6 +16,7 @@ export class ClaudeVisionAdapter implements VisionService {
   constructor(
     private readonly apiKey: string,
     private readonly model: string = DEFAULT_CLAUDE_MODEL,
+    private readonly faaliyetGetir: FaaliyetGetir = faaliyetsiz,
   ) {
     if (!apiKey) throw new VisionServiceError('EXPO_PUBLIC_ANTHROPIC_API_KEY tanımlı değil.');
   }
@@ -25,6 +26,7 @@ export class ClaudeVisionAdapter implements VisionService {
   }
 
   async analyzeReceipt(image: ReceiptImage, signal?: AbortSignal): Promise<ReceiptData> {
+    const faaliyet = await this.faaliyetGetir();
     let body: { content?: { type: string; text?: string }[]; error?: { message?: string } };
     try {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -40,7 +42,7 @@ export class ClaudeVisionAdapter implements VisionService {
         body: JSON.stringify({
           model: this.model,
           max_tokens: 1024,
-          system: receiptSystemPrompt(),
+          system: receiptSystemPrompt(undefined, faaliyet),
           messages: [
             {
               role: 'user',

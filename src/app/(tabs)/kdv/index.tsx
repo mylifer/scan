@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 
 import { Icon } from '../../../components/ui/Icon';
 import { ListRow, ListSection } from '../../../components/ui/List';
+import { useFaturaIsaretleri } from '../../../hooks/useFaturaIsaretleri';
 import { useUserExtras } from '../../../hooks/useUserExtras';
 import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from '../../../lib/devredenKdv';
 import { HARIC_KEY, ayAraligi as ayGunleri } from '../../../lib/efaturaOzet';
@@ -21,7 +22,9 @@ import { WebButton } from '../../../components/web/Button';
 import { WebPageHeader } from '../../../components/web/PageHeader';
 import { ayKdvSonucu } from '../../../services/efatura/aySonucu';
 import { donemGetir, kaliciDonemOku, qnbDurum } from '../../../services/efatura/donemCache';
-import { EFaturaError } from '../../../services/efatura/qnbEfatura';
+import { faturaIsaretNotu } from '../../../services/efatura/faturaIsaretleri';
+import { faturaIsaretDeposu } from '../../../services/efatura/isaretDeposu';
+import { type EFatura, EFaturaError } from '../../../services/efatura/qnbEfatura';
 import { getKdvReceipts } from '../../../services/supabase/receiptsRepository';
 import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir } from '../../../lib/kdvYukle';
 import { withTimeout } from '../../../lib/retry';
@@ -44,6 +47,9 @@ export default function KdvScreen() {
   const wide = useWide();
   const [offset, setOffset] = useState(0);
   const [sonuclar, setSonuclar] = useState<Record<string, KdvAy>>({});
+  /** Aya göre gelen e-Faturalar (faaliyet işareti notu için; toplamdan çıkarılanlar hariç) */
+  const [gelenler, setGelenler] = useState<Record<string, EFatura[]>>({});
+  const isaret = useFaturaIsaretleri();
   const [hatalar, setHatalar] = useState<Record<string, { message: string; login: boolean }>>({});
   const [yukleniyor, setYukleniyor] = useState<string | null>(null);
   /**
@@ -120,6 +126,9 @@ export default function KdvScreen() {
         const gelen = v.gelenOk ? v.gelen : (kGelen?.donem.faturalar ?? []);
         const giden = v.gidenOk ? v.giden : (kGiden?.donem.faturalar ?? []);
         setSonuclar((s) => ({ ...s, [a.from]: kdvAyHesapla(gelen, giden, fisler, haric, ayKodu, undefined, onceki.faturalar) }));
+        const sayilan = gelen.filter((f) => !haric.has(f.ettn.toLowerCase()));
+        setGelenler((s) => ({ ...s, [a.from]: sayilan }));
+        void faturaIsaretDeposu.yukle(sayilan, v.gelenOk && !v.qnbHatasi);
         if (v.qnbHatasi) {
           if (v.qnbHatasi instanceof EFaturaError && v.qnbHatasi.loginFailed) qnbDurum.loginFailed = true;
           setQnbNot((n) => ({ ...n, [a.from]: { durum: 'hata', at: kayitliAt, mesaj: errorMessage(v.qnbHatasi) } }));
@@ -245,6 +254,7 @@ export default function KdvScreen() {
                 ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`
                 : '',
               ...isaretNotlari(kdv.fis),
+              faturaIsaretNotu(gelenler[ay.from] ?? [], isaret.isaretler) ?? '',
               kdv.fis.adet ? 'Muhasebeciye gönderilen fişler gönderim ayından bir önceki aydan düşer; gönderilmeyenler bu ay gönderilecek varsayılır. Bu ay tarihli fişler kendi ayında kalır.' : '',
             ]
               .filter(Boolean)

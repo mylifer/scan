@@ -3,7 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { ReceiptData } from '../../types/receipt';
 import { parseReceiptJson } from './parseReceiptJson';
 import { receiptJsonSchema, receiptSystemPrompt, RECEIPT_USER_PROMPT } from './receiptPrompt';
-import { type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
+import { faaliyetsiz, type FaaliyetGetir, type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
 
 /**
  * En yeni model (gemini-flash-latest) ücretsiz planda sık sık "yoğun" (503) hatası veriyor.
@@ -23,7 +23,11 @@ export class GeminiVisionAdapter implements VisionService {
   private readonly client: GoogleGenAI;
   private readonly models: string[];
 
-  constructor(apiKey: string, model: string = DEFAULT_GEMINI_MODEL) {
+  constructor(
+    apiKey: string,
+    model: string = DEFAULT_GEMINI_MODEL,
+    private readonly faaliyetGetir: FaaliyetGetir = faaliyetsiz,
+  ) {
     if (!apiKey) throw new VisionServiceError('EXPO_PUBLIC_GEMINI_API_KEY tanımlı değil.');
     this.client = new GoogleGenAI({
       apiKey,
@@ -38,11 +42,12 @@ export class GeminiVisionAdapter implements VisionService {
   }
 
   async analyzeReceipt(image: ReceiptImage, signal?: AbortSignal): Promise<ReceiptData> {
+    const faaliyet = await this.faaliyetGetir();
     let lastError: unknown;
     let firstTransient: unknown;
     for (const [i, model] of this.models.entries()) {
       try {
-        const text = await this.generate(model, image, signal);
+        const text = await this.generate(model, image, faaliyet, signal);
         return parseReceiptJson(text);
       } catch (e) {
         if (signal?.aborted) throw e;
@@ -65,7 +70,7 @@ export class GeminiVisionAdapter implements VisionService {
     throw new VisionServiceError(friendlyMessage(cause), cause, kind);
   }
 
-  private async generate(model: string, image: ReceiptImage, signal?: AbortSignal): Promise<string> {
+  private async generate(model: string, image: ReceiptImage, faaliyet: string | null, signal?: AbortSignal): Promise<string> {
     const response = await this.client.models.generateContent({
       model,
       contents: [
@@ -75,9 +80,9 @@ export class GeminiVisionAdapter implements VisionService {
         },
       ],
       config: {
-        systemInstruction: receiptSystemPrompt(),
+        systemInstruction: receiptSystemPrompt(undefined, faaliyet),
         responseMimeType: 'application/json',
-        responseJsonSchema: receiptJsonSchema(),
+        responseJsonSchema: receiptJsonSchema(undefined, faaliyet),
         temperature: 0,
         abortSignal: signal,
       },

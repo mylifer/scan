@@ -14,6 +14,8 @@ export interface FisKalemi {
   tutar: number;
   /** Satırdaki KDV oranı (1, 10, 20); okunamadıysa yazılmaz */
   kdvOrani?: number;
+  /** Kullanıcının faaliyetiyle ilişkilendirilemiyor; faaliyet kayıtlı değilse (kontrol edilmediyse) yazılmaz */
+  faaliyetDisi?: boolean;
 }
 
 /** Bir fişten en fazla bu kadar kalem saklanır */
@@ -36,6 +38,17 @@ export const KALEM_SEMASI = {
       kdvOrani: { type: 'number' },
     },
     required: ['ad', 'miktar', 'birim', 'birimFiyat', 'tutar', 'kdvOrani'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** Faaliyet kontrolü istenen okumada her kaleme faaliyetDisi eklenir */
+export const KALEM_SEMASI_FAALIYET = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { ...KALEM_SEMASI.items.properties, faaliyetDisi: { type: 'boolean' } },
+    required: [...KALEM_SEMASI.items.required, 'faaliyetDisi'],
     additionalProperties: false,
   },
 } as const;
@@ -71,6 +84,7 @@ export function kalemleriAyikla(value: unknown): FisKalemi[] {
     if (Number.isFinite(bf) && bf > 0 && bf < 1e9) k.birimFiyat = yuvarla(bf);
     const oran = sayi(r.kdvOrani);
     if (Number.isFinite(oran) && oran > 0 && oran <= 100) k.kdvOrani = yuvarla(oran);
+    if (typeof r.faaliyetDisi === 'boolean') k.faaliyetDisi = r.faaliyetDisi;
     out.push(k);
   }
   return out;
@@ -90,10 +104,17 @@ export function kalemlerTutarli(kalemler: readonly FisKalemi[], toplamTutar: num
   return Math.abs(kalemToplami(kalemler) - toplamTutar) <= Math.max(1, toplamTutar * 0.01);
 }
 
+/** Faaliyet dışı kalemlerin toplamı */
+export function faaliyetDisiKalemToplami(kalemler: readonly FisKalemi[]): number {
+  return kalemToplami(kalemler.filter((k) => k.faaliyetDisi));
+}
+
 export type KalemKaynagi = 'tarama' | 'geriye_donuk';
 
 /** receipt_items tablosuna yazılacak satırlar */
 export function kalemSatirlari(receiptId: string, kalemler: readonly FisKalemi[], kaynak: KalemKaynagi, userId?: string) {
+  // faaliyet_disi (011 kurulumu) yalnızca kontrol yapıldıysa gönderilir; toplu eklemede her satırda aynı sütunlar olmalı
+  const kontrolEdildi = kalemler.some((k) => typeof k.faaliyetDisi === 'boolean');
   return kalemler.slice(0, MAX_KALEM).map((k, sira) => ({
     ...(userId ? { user_id: userId } : {}),
     receipt_id: receiptId,
@@ -105,6 +126,7 @@ export function kalemSatirlari(receiptId: string, kalemler: readonly FisKalemi[]
     tutar: k.tutar,
     kdv_orani: k.kdvOrani ?? null,
     kaynak,
+    ...(kontrolEdildi ? { faaliyet_disi: k.faaliyetDisi ?? null } : {}),
   }));
 }
 
@@ -114,5 +136,6 @@ export function satirdanKalem(row: Record<string, unknown>): FisKalemi {
   if (typeof row.birim === 'string' && row.birim) k.birim = row.birim;
   if (row.birim_fiyat !== null && row.birim_fiyat !== undefined) k.birimFiyat = Number(row.birim_fiyat);
   if (row.kdv_orani !== null && row.kdv_orani !== undefined) k.kdvOrani = Number(row.kdv_orani);
+  if (typeof row.faaliyet_disi === 'boolean') k.faaliyetDisi = row.faaliyet_disi;
   return k;
 }

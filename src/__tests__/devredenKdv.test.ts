@@ -69,7 +69,7 @@ describe('user_extras', () => {
 
   it('kurulum yoksa null, satır yoksa boş, varsa sayıya çevrilmiş kayıt', async () => {
     assert.equal(await extrasOku(client({ error: { code: 'PGRST205', message: 'yok' } }), 'u'), null);
-    assert.deepEqual(await extrasOku(client({}), 'u'), { devreden: null, sonYedekAt: null });
+    assert.deepEqual(await extrasOku(client({}), 'u'), { devreden: null, sonYedekAt: null, faaliyet: null });
     const v = await extrasOku(client({ data: { kdv_devreden_ay: '2026-10', kdv_devreden_tutar: '0.00', son_yedek_at: null } }), 'u');
     assert.deepEqual(v?.devreden, { ay: '2026-10', tutar: 0 });
     await assert.rejects(extrasOku(client({ error: { message: 'ağ' } }), 'u'), /ağ/);

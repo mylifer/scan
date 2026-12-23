@@ -6,6 +6,7 @@ import {
 import { parseReceiptJson } from "@shared/services/vision/parseReceiptJson";
 import type { ReceiptData } from "@shared/types/receipt";
 import { supabase } from "./supabase";
+import { getFaaliyet } from "./user-extras";
 
 export interface ScanResult {
   data: ReceiptData;
@@ -38,15 +39,16 @@ export async function analyzeReceiptFile(file: File, signal?: AbortSignal): Prom
       ? "image/png"
       : "image/jpeg";
 
-  const base64 = await fileToBase64(file);
+  // Faaliyet kayıtlıysa aynı istekte kalemlerin faaliyetle ilişkisine de bakılır
+  const [base64, faaliyet] = await Promise.all([fileToBase64(file), getFaaliyet()]);
 
   const { data, error } = await supabase.functions.invoke("analyze-receipt", {
     body: {
       image: base64,
       mimeType,
-      system: receiptSystemPrompt(),
+      system: receiptSystemPrompt(undefined, faaliyet),
       user: RECEIPT_USER_PROMPT,
-      schema: receiptJsonSchema(),
+      schema: receiptJsonSchema(undefined, faaliyet),
     },
     signal,
   });

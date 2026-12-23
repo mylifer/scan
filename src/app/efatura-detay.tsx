@@ -1,18 +1,23 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
 
 import { ListRow, ListSection } from '../components/ui/List';
 import { Badge } from '../components/web/Badge';
 import { WebButton } from '../components/web/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/web/Card';
 import { WebPageHeader } from '../components/web/PageHeader';
+import { WebSwitch } from '../components/web/Switch';
 import { StatCard } from '../components/web/StatCard';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/web/Table';
+import { useFaturaIsaretleri } from '../hooks/useFaturaIsaretleri';
 import { errorMessage } from '../lib/errors';
 import { useWide } from '../lib/layout';
 import { fontFamily, tabular, useShadcnTheme, useTheme } from '../lib/theme';
 import { showAlert } from '../lib/alert';
+import { showToast } from '../lib/toast';
+import { faturaAnahtari, faturaDurumu } from '../services/efatura/faturaIsaretleri';
+import { faturaIsaretDeposu } from '../services/efatura/isaretDeposu';
 import { fetchInvoicePdf } from '../services/efatura/pdfCache';
 import { EFaturaError, type FaturaDetay, getEFaturaDetay, type Tur, type Yon } from '../services/efatura/qnbEfatura';
 import { sharePdf } from '../services/export/exportReceipts';
@@ -82,6 +87,25 @@ export default function EFaturaDetayScreen() {
       setBusy(false);
     }
   }, [yon, ettn, tur]);
+
+  // Faaliyet işareti (yalnızca gelen faturalar; kurulum yoksa gösterilmez)
+  const isaretDurumu = useFaturaIsaretleri();
+  const isaret = isaretDurumu.isaretler.get(faturaAnahtari(ettn));
+  const durum = faturaDurumu(isaret);
+  const isaretGoster = yon === 'gelen' && isaretDurumu.hazir && !!ettn;
+  const kalemDisi = (i: number) => isaretGoster && (durum === 'tam' || (durum === 'kismi' && !!isaret?.kalemler.includes(i)));
+  const isaretAciklama =
+    durum === 'kismi'
+      ? 'Yalnızca bazı kalemler faaliyet dışı görünüyor; aşağıda işaretli.'
+      : 'Yalnızca bilgidir, KDV hesabını değiştirmez.';
+  const isaretDegistir = async (on: boolean) => {
+    try {
+      await faturaIsaretDeposu.degistir(ettn, on);
+      showToast(on ? 'İşaretlendi: Faaliyet dışı' : 'İşaret kaldırıldı', 'info');
+    } catch (e) {
+      showAlert('İşaretlenemedi', errorMessage(e));
+    }
+  };
 
   const [pdfBusy, setPdfBusy] = useState(false);
   const openPdf = async () => {
@@ -188,6 +212,18 @@ export default function EFaturaDetayScreen() {
                   />
                 </View>
 
+                {isaretGoster ? (
+                  <Card>
+                    <CardContent style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingTop: 16 }}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontFamily, fontSize: 13, fontWeight: '600', color: st.cardForeground }}>Faaliyet dışı</Text>
+                        <Text style={{ fontFamily, fontSize: 12, color: st.mutedForeground }}>{isaretAciklama}</Text>
+                      </View>
+                      <WebSwitch checked={durum === 'tam'} onCheckedChange={(on) => void isaretDegistir(on)} accessibilityLabel="Faaliyet dışı" />
+                    </CardContent>
+                  </Card>
+                ) : null}
+
                 <Card>
                   <CardHeader>
                     <CardTitle>Kalemler ({detay.kalemler.length})</CardTitle>
@@ -211,6 +247,7 @@ export default function EFaturaDetayScreen() {
                               <Text style={{ fontFamily, fontSize: 13, fontWeight: '500', color: st.cardForeground }}>
                                 {k.ad}
                               </Text>
+                              {kalemDisi(i) ? <Badge variant="outline" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Faaliyet dışı</Badge> : null}
                             </TableCell>
                             <TableCell style={{ flex: 1.2 }}>
                               <Text style={[{ fontFamily, fontSize: 13, color: st.mutedForeground }, tabular]}>
@@ -367,12 +404,22 @@ export default function EFaturaDetayScreen() {
             <ListRow title="Tarih" value={trDate(detay.tarih)} />
           </ListSection>
 
+          {isaretGoster ? (
+            <ListSection footer={isaretAciklama}>
+              <ListRow
+                title="Faaliyet dışı"
+                icon={{ sf: 'flag.fill', ion: 'flag', color: theme.orange }}
+                accessory={<Switch value={durum === 'tam'} onValueChange={(on) => void isaretDegistir(on)} accessibilityLabel="Faaliyet dışı" />}
+              />
+            </ListSection>
+          ) : null}
+
           <ListSection header={`Kalemler (${detay.kalemler.length})`}>
             {detay.kalemler.map((k, i) => (
               <ListRow
                 key={i}
                 title={k.ad}
-                subtitle={`${qty(k.miktar)} ${BIRIM[k.birim] ?? k.birim} × ${money(k.birimFiyat, cur)}${k.kdvOrani ? ` · KDV %${qty(k.kdvOrani)}` : ''}`}
+                subtitle={`${qty(k.miktar)} ${BIRIM[k.birim] ?? k.birim} × ${money(k.birimFiyat, cur)}${k.kdvOrani ? ` · KDV %${qty(k.kdvOrani)}` : ''}${kalemDisi(i) ? ' · Faaliyet dışı' : ''}`}
                 value={money(k.tutar + k.kdvTutari, cur)}
                 valueColor={theme.label}
               />

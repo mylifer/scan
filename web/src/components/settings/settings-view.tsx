@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageHeader } from "@/components/layout/page-header";
 import { supabase } from "@/lib/supabase";
 import { BackupTab } from "./backup-tab";
+import { ActivityCard } from "./activity-card";
 import { ErrorLogTab } from "./error-log-tab";
 import { KalemTab } from "./kalem-tab";
 import { TrashTab } from "./trash-tab";
@@ -185,6 +186,8 @@ export function SettingsView() {
                 </div>
               </Card.Content>
             </Card>
+
+            <ActivityCard />
           </div>
         </Tabs.Panel>
 

@@ -1,6 +1,6 @@
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
 import type { ReceiptRecord } from '../types/receipt';
-import { FAALIYET_DISI, isaretli, KDV_DISI } from './fisIsareti';
+import { FAALIYET_DISI, isaretli, KDV_DISI, kismenFaaliyetDisi } from './fisIsareti';
 
 /**
  * Tarihi daha eski olup bu ayın hesabına giren fişler (geç gönderilen ya da bekleyen), aya göre.
@@ -38,6 +38,8 @@ export interface KdvAy {
     kdvDisi?: { kdv: number; adet: number };
     /** "Faaliyet dışı" işaretli olup toplama dahil edilen fişler; yoksa alan bulunmaz */
     faaliyetDisi?: { kdv: number; adet: number };
+    /** Yalnızca bazı kalemleri faaliyet dışı olan fiş sayısı */
+    faaliyetKismen?: number;
     /** Yalnızca bu ayın tarihli fişlerinin KDV toplamı */
     buAyKdv?: number;
     /** Bu ayın tarihli fiş adedi */
@@ -264,6 +266,7 @@ export function kdvAyHesapla(
   const suresiGecen = { kdv: 0, adet: 0 };
   const kdvDisi = { kdv: 0, adet: 0 };
   const faaliyetDisi = { kdv: 0, adet: 0 };
+  let faaliyetKismen = 0;
   let buAyAdet = 0;
   const devredenMap = new Map<string, { kdv: number; adet: number }>();
 
@@ -290,7 +293,7 @@ export function kdvAyHesapla(
     if (isaretli(fis, FAALIYET_DISI)) {
       faaliyetDisi.kdv = r2(faaliyetDisi.kdv + kdv);
       faaliyetDisi.adet += 1;
-    }
+    } else if (kismenFaaliyetDisi(fis)) faaliyetKismen += 1;
     if (ay && fisAy && fisAy < ay) {
       const prev = devredenMap.get(fisAy) || { kdv: 0, adet: 0 };
       devredenMap.set(fisAy, { kdv: r2(prev.kdv + kdv), adet: prev.adet + 1 });
@@ -337,6 +340,7 @@ export function kdvAyHesapla(
       ...(suresiGecen.adet > 0 ? { suresiGecen } : {}),
       ...(kdvDisi.adet > 0 ? { kdvDisi } : {}),
       ...(faaliyetDisi.adet > 0 ? { faaliyetDisi } : {}),
+      ...(faaliyetKismen > 0 ? { faaliyetKismen } : {}),
       ...(devredenler.length > 0
         ? {
             buAyKdv,
