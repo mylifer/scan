@@ -4,15 +4,15 @@
  * Yasal son günler:
  * - KDV beyannamesi ve ödemesi: dönemi izleyen ayın 28'i
  * - Muhtasar ve prim hizmet beyannamesi (çalışan ya da kira stopajı varsa): izleyen ayın 26'sı
- * - Ba-Bs formları: izleyen ayın son günü
  * - Geçici vergi (3 dönem): dönemi izleyen ikinci ayın 17'si → 17 Mayıs, 17 Ağustos, 17 Kasım
  * - Yıllık gelir vergisi: beyan ve 1. taksit 31 Mart, 2. taksit 31 Temmuz
+ * Ba-Bs formları listelenmez: Eylül 2024 döneminden itibaren kaldırıldı (565 sıra no.lu VUK Genel Tebliği).
  * Son gün hafta sonuna ya da tam gün resmî tatile denk gelirse, izleyen ilk iş gününe kayar (VUK 18).
  * Yarım gün tatiller (bayram arifeleri, 28 Ekim) için süre kaydırılmaz; kullanıcıya not gösterilir.
  * GİB'in ayrıca ilan ettiği süre uzatmaları öngörülemez; ekranda hatırlatılır.
  */
 
-export type TaxKind = 'kdv' | 'muhtasar' | 'babs' | 'gecici' | 'yillik' | 'yillik-taksit';
+export type TaxKind = 'kdv' | 'muhtasar' | 'gecici' | 'yillik' | 'yillik-taksit';
 
 export interface TaxDeadline {
   kind: TaxKind;
@@ -72,10 +72,6 @@ function weekday(isoDate: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0 Pazar … 6 Cumartesi
 }
 
-function lastDayOfMonth(y: number, m: number): number {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-
 export function isFullHoliday(isoDate: string): boolean {
   const { y } = parse(isoDate);
   return FIXED_HOLIDAYS.includes(isoDate.slice(5)) || (RELIGIOUS_HOLIDAYS[y]?.includes(isoDate) ?? false);
@@ -118,7 +114,6 @@ export function taxDeadlines(from: string, to: string): TaxDeadline[] {
       const period = `${AYLAR[m - 1]} ${y}`;
       out.push(deadline('kdv', 'KDV beyannamesi ve ödemesi', period, iso(ny, nm, 28), [], true));
       out.push(deadline('muhtasar', 'Muhtasar ve prim hizmet beyannamesi', period, iso(ny, nm, 26), ['Çalışanınız ya da kira stopajınız varsa.'], false));
-      out.push(deadline('babs', 'Ba-Bs formları', period, iso(ny, nm, lastDayOfMonth(ny, nm)), ['Genellikle muhasebeciniz verir.'], false));
     }
     const gecici: [string, string][] = [
       ['1. dönem (Ocak–Mart)', iso(y, 5, 17)],

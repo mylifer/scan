@@ -46,11 +46,13 @@ function filterRows(rows, sp) {
  * Sayfaya sahte arka ucu kurar.
  * @param opts.receipts başlangıç fişleri; opts.schema veritabanı kurulum sürümü (0 = kurulum yok);
  *        opts.gemini (çağrı no) => yanıt nesnesi ya da { status } hata; opts.delay (url) => ms
+ *        opts.extras: user_extras satırları (verilmezse 010 kurulumu yapılmamış sayılır)
+ *        opts.or (satırlar) => or=... sorgusunun yanıtı (ör. KDV fişleri; varsayılan boş)
  *        opts.efatura (istek gövdesi) => { status?, body } (qnb-efatura sunucu fonksiyonu)
  */
 async function installBackend(page, opts = {}) {
   const state = {
-    db: { receipts: [...(opts.receipts ?? [])], receipt_drafts: [], receipt_trash: [], receipt_categories: [...(opts.categories ?? []).map((ad, i) => ({ id: `cat${i}`, ad, created_at: new Date(i).toISOString() }))], app_errors: [] },
+    db: { receipts: [...(opts.receipts ?? [])], receipt_drafts: [], receipt_trash: [], receipt_categories: [...(opts.categories ?? []).map((ad, i) => ({ id: `cat${i}`, ad, created_at: new Date(i).toISOString() }))], app_errors: [], ...(opts.extras ? { user_extras: [...opts.extras] } : {}) },
     storage: new Map(),
     log: [],
     geminiCalls: 0,
@@ -103,12 +105,20 @@ async function installBackend(page, opts = {}) {
       const single = (req.headers()['accept'] || '').includes('pgrst.object');
       if (m === 'GET') {
         // Mükerrer kontrolü (or=...) gerçek filtreyi taklit etmez; boş döner
-        if (url.searchParams.get('or')) return json(route, []);
+        if (url.searchParams.get('or')) return json(route, opts.or ? opts.or(state.db[t]) : []);
         const rows = filterRows(state.db[t] ?? [], url.searchParams).sort((a, b) => String(b.tarih ?? '').localeCompare(String(a.tarih ?? '')));
         return json(route, single ? rows[0] ?? null : rows);
       }
       if (m === 'POST') {
         const body = JSON.parse(req.postData());
+        // upsert: çakışan satır varsa yalnızca gönderilen sütunlar güncellenir
+        const anahtar = url.searchParams.get('on_conflict');
+        const varolan = anahtar && !Array.isArray(body) ? state.db[t].find((r) => r[anahtar] === body[anahtar]) : undefined;
+        if (varolan) {
+          Object.assign(varolan, body);
+          state.log.push(`UPSERT ${t}`);
+          return json(route, single ? varolan : [varolan], 201);
+        }
         const row = { id: `id${++n}`, created_at: new Date(Date.now() + n).toISOString(), user_id: state.userId, status: 'pending', scheduled_for: null, result: null, error: null, ...body };
         if (t === 'receipt_trash') row.deleted_at = body.deleted_at ?? new Date().toISOString();
         if (t === 'receipts') row.toplam_kdv = (row.kdv_yuzde1 ?? 0) + (row.kdv_yuzde10 ?? 0) + (row.kdv_yuzde20 ?? 0);

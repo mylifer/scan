@@ -17,7 +17,6 @@ import { Card, Chip, ListBox, Select, Switch, Table } from "@heroui/react";
 const TAX_KIND_LABELS: Record<TaxKind, string> = {
   kdv: "KDV",
   muhtasar: "Muhtasar",
-  babs: "Ba-Bs Formu",
   gecici: "Geçici Vergi",
   yillik: "Yıllık Gelir Vergisi",
   "yillik-taksit": "Gelir Vergisi 2. Taksit",
@@ -29,7 +28,6 @@ const KIND_OPTIONS = [
   { id: "gecici", label: "Geçici vergi" },
   { id: "yillik", label: "Yıllık gelir vergisi" },
   { id: "muhtasar", label: "Muhtasar (stopaj)" },
-  { id: "babs", label: "Ba-Bs formu" },
 ];
 
 /** "2 Kasım 2026 Pazartesi" → ["2 Kasım 2026", "Pazartesi"] */

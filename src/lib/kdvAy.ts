@@ -1,17 +1,20 @@
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
 import type { ReceiptRecord } from '../types/receipt';
 
-/** Başka bir aydan devreden KDV kalemi */
+/**
+ * Tarihi daha eski olup bu ayın hesabına giren fişler (geç gönderilen ya da bekleyen), aya göre.
+ * Beyannamedeki "önceki dönemden devreden KDV" değildir (o: lib/devredenKdv.ts).
+ */
 export interface DevredenKdvKalemi {
   /** YYYY-MM biçiminde fişin kaynak ayı */
   ay: string;
   /** Ay adı (ör. 'Ocak' veya yıl farklıysa 'Ocak 2025') */
   ayAdi: string;
-  /** Kullanıcıya gösterilecek satır etiketi (ör. 'Ocak Devreden KDV') */
+  /** Kullanıcıya gösterilecek satır etiketi (ör. 'Ocak tarihli fişler') */
   etiket: string;
-  /** İndirilecek devreden KDV tutarı (TRY) */
+  /** Bu fişlerin KDV toplamı (TRY) */
   kdv: number;
-  /** Bu aydan devreden fiş adedi */
+  /** Fiş adedi */
   adet: number;
 }
 
@@ -28,6 +31,8 @@ export interface KdvAy {
     kdv: number;
     adet: number;
     eslesen: number;
+    /** İndirim süresi dolduğu için sayılmayan fişler (bkz. kdvSuresiGecti); yoksa alan bulunmaz */
+    suresiGecen?: { kdv: number; adet: number };
     /** Yalnızca bu ayın tarihli fişlerinin KDV toplamı */
     buAyKdv?: number;
     /** Bu ayın tarihli fiş adedi */
@@ -80,13 +85,13 @@ export function simdikiIstanbulAyi(now: Date = new Date()): string {
 }
 
 /**
- * Devreden KDV satırı için etiket üretir (ör. 'Ocak Devreden KDV' veya 'Aralık 2025 Devreden KDV').
+ * Tarihi daha eski fişlerin satır etiketi (ör. 'Ocak tarihli fişler' ya da 'Aralık 2025 tarihli fişler').
  */
 export function devredenEtiketi(ay: string, hedefAy?: string): string {
   const mIndex = Number(ay.slice(5, 7)) - 1;
   const ayAdi = AY_ISIMLERI[mIndex] ?? ay;
   const ayniYil = hedefAy ? ay.slice(0, 4) === hedefAy.slice(0, 4) : true;
-  return ayniYil ? `${ayAdi} Devreden KDV` : `${ayAdi} ${ay.slice(0, 4)} Devreden KDV`;
+  return ayniYil ? `${ayAdi} tarihli fişler` : `${ayAdi} ${ay.slice(0, 4)} tarihli fişler`;
 }
 
 /** Fiş ile gelen e-Fatura aynı alışveriş mi: aynı gün, tutar ±5 kuruş, iki tarafta da VKN varsa aynı VKN */
@@ -139,6 +144,16 @@ export function fisKdvAyi(
   return fisAy && fisAy > donem ? fisAy : donem;
 }
 
+/**
+ * Fişin KDV'si, verilen dönemde (YYYY-MM) artık indirilemez mi? İndirim hakkı, fişin tarihini taşıyan yılı
+ * izleyen takvim yılının sonunda biter (KDVK 29/3): 2024 fişi en geç Aralık 2025 döneminde indirilebilir.
+ */
+export function kdvSuresiGecti(tarih: string, donem: string): boolean {
+  const fisYili = Number((tarih || '').slice(0, 4));
+  const donemYili = Number(donem.slice(0, 4));
+  return fisYili > 0 && donemYili > fisYili + 1;
+}
+
 /** Fiş, hedef ayın (YYYY-MM) KDV indirimine dahil mi (bkz. fisKdvAyi). */
 export function fisAyaAitMi(
   fis: Pick<ReceiptRecord, 'tarih' | 'muhasebe_gonderildi_at'>,
@@ -187,7 +202,7 @@ export function devredenFisAylari(
   const aylar = new Set<string>();
   for (const f of fisler) {
     const ay = (f.tarih || '').slice(0, 7);
-    if (ay && ay < hedefAy && fisAyaAitMi(f, hedefAy, simdikiAy)) aylar.add(ay);
+    if (ay && ay < hedefAy && !kdvSuresiGecti(f.tarih, hedefAy) && fisAyaAitMi(f, hedefAy, simdikiAy)) aylar.add(ay);
   }
   return [...aylar].sort().reverse().slice(0, max);
 }
@@ -199,7 +214,7 @@ export function devredenFisAylari(
  *
  * Fişler fisKdvAyi'ye göre döneme atanır: gönderilenler gönderim ayı − 1, gönderilmeyenler bulunulan ay − 1
  * (fiş tarihi daha yeniyse kendi ayı). Daha eski tarihli fişler `fis.devredenler` altında aya göre ayrı kalemler
- * halinde listelenir.
+ * halinde listelenir. İndirim süresi dolan fişler (kdvSuresiGecti) toplama katılmaz, `fis.suresiGecen` altında sayılır.
  *
  * oncekiGelen: devreden fişlerin kendi aylarındaki gelen e-Faturalar (bkz. devredenFisAylari). Bu faturaların KDV'si
  * kendi aylarında sayıldığı için burada toplanmaz; yalnızca o aydan devreden fişin aynı alışveriş olup olmadığına
@@ -240,10 +255,16 @@ export function kdvAyHesapla(
   const kullanildi = new Set<EFatura>();
   let eslesen = 0;
   let buAyKdv = 0;
+  const suresiGecen = { kdv: 0, adet: 0 };
   let buAyAdet = 0;
   const devredenMap = new Map<string, { kdv: number; adet: number }>();
 
   for (const fis of gecerliFisler) {
+    if (ay && kdvSuresiGecti(fis.tarih, ay)) {
+      suresiGecen.kdv = r2(suresiGecen.kdv + (fis.toplam_kdv ?? 0));
+      suresiGecen.adet += 1;
+      continue;
+    }
     const es = adaylar.find((f) => !kullanildi.has(f) && ayniAlisveris(fis, f));
     if (es) {
       kullanildi.add(es);
@@ -295,6 +316,7 @@ export function kdvAyHesapla(
       kdv: fisKdv,
       adet: fisAdet,
       eslesen,
+      ...(suresiGecen.adet > 0 ? { suresiGecen } : {}),
       ...(devredenler.length > 0
         ? {
             buAyKdv,

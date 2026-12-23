@@ -26,6 +26,12 @@ describe('uyarılar', () => {
   it('normal fişte uyarı yok', () => assert.deepEqual(formWarnings(base, today), []));
   it('ileri tarih', () => assert.ok(formWarnings({ ...base, tarih: '28.09.2026' }, today).some((w) => w.includes('ileri'))));
   it('bir yıldan eski', () => assert.ok(formWarnings({ ...base, tarih: '01.09.2025' }, today).some((w) => w.includes('bir yıldan'))));
+  it('KDV indirim süresi dolmuş (izleyen yılın sonu geçmiş)', () => {
+    const w = formWarnings({ ...base, tarih: '10.05.2024' }, today);
+    assert.ok(w.some((x) => x.includes('indirim süresi')) && !w.some((x) => x.includes('bir yıldan')));
+    // Ocak'ta bekleyen fiş Aralık dönemine girer: 2025 fişi Ocak 2027'de hâlâ indirilebilir
+    assert.ok(!formWarnings({ ...base, tarih: '10.12.2025' }, new Date(2027, 0, 10)).some((x) => x.includes('indirim süresi')));
+  });
   it('KDV oranı imkânsız', () => assert.ok(formWarnings({ ...base, kdvYuzde20: '30,00' }, today).some((w) => w.includes('%16,7'))));
   it('KDV hiç yok', () => assert.ok(formWarnings({ ...base, kdvYuzde20: '0,00' }, today).some((w) => w.includes('Hiç KDV'))));
 });

@@ -276,6 +276,36 @@ test('vergi takvimi: önümüzdeki son günler, muhtasar isteğe bağlı', async
   await close();
 });
 
+test('KDV: son beyannameden devreden tutar girilir, aradaki ay zincirlenir', async (b) => {
+  // Her ay: kestiğim 1.000 KDV, gelen 300 KDV → ayın farkı 700
+  const fatura = (yon, tarih, kdv) => ({ ettn: `${yon}${tarih}`, belgeNo: `${yon}${tarih}`, tarih, unvan: 'X', vkn: '1', tutar: kdv * 6, paraBirimi: 'TRY', profil: 'TEMELFATURA', kdv, matrah: kdv * 5 });
+  const efatura = (body) => ({ body: { faturalar: [fatura(body.yon, body.baslangic, body.yon === 'giden' ? 1000 : 300)] } });
+  const { page, backend, errors, close } = await open(b, { receipts: thisMonth(), extras: [], efatura });
+  assert.ok((await page.locator('body').innerText()).includes('Yedek alma zamanı'), 'yedek hatırlatması');
+  await page.getByRole('tab', { name: /KDV/ }).click();
+  await page.waitForTimeout(1500);
+  assert.ok((await page.locator('body').innerText()).includes('700,00'), 'devredensiz sonuç 700');
+  await page.getByText('Son beyannamenizdeki tutarı ekleyin').click();
+  await page.waitForTimeout(800);
+  await page.getByLabel('Devreden KDV tutarı').fill('5.000');
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(2000);
+  assert.equal(backend.db.user_extras[0].kdv_devreden_tutar, 5000);
+  assert.equal(backend.db.user_extras[0].kdv_devreden_ay, isoDate(-2, 1).slice(0, 7), 'varsayılan dönem iki ay önce');
+  const text = await page.locator('body').innerText();
+  // Geçen ay: 700 − 5.000 → 4.300 devreder; bu ay: 700 − 4.300 → 3.600 sonraki aya
+  assert.ok(text.includes('−₺4.300,00') && text.includes('₺3.600,00'), text);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('giriş ekranında yeni hesap açma yok', async (b) => {
+  const { page, close } = await open(b, { loggedOut: true });
+  const text = await page.locator('body').innerText();
+  assert.ok(text.includes('Giriş Yap') && !text.includes('Hesap Oluştur'));
+  await close();
+});
+
 test('e-faturalar: gelen/giden sekmeleri, özet; QNB giriş hatasında otomatik tekrar yok', async (b) => {
   const fatura = (belgeNo, unvan, tutar) => ({ ettn: belgeNo, belgeNo, tarih: isoDate(0, 1), unvan, vkn: '1234567890', tutar, paraBirimi: 'TRY', profil: 'TEMELFATURA' });
   const efatura = (body) =>

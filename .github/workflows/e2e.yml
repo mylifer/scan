@@ -1,5 +1,5 @@
-# Uçtan uca (tarayıcı) testleri: web sürümü e2e ayarlarıyla derlenir, sahte Supabase/Gemini ile
-# ana akışlar Chromium'da denenir (e2e/run.cjs). Gerçek sunucuya ve gizli anahtarlara dokunmaz.
+# Uçtan uca (tarayıcı) testleri: mobil uygulamanın web derlemesi (e2e/run.cjs) ve yayındaki web paneli
+# (e2e/web.cjs) e2e ayarlarıyla derlenir, sahte Supabase/Gemini ile ana akışlar Chromium'da denenir. Gerçek sunucuya ve gizli anahtarlara dokunmaz.
 # Ana dala açılan her PR'da çalışır; arayüz değişip test güncellenmezse burada kırmızı yanar.
 name: Uçtan uca testler
 
@@ -35,3 +35,7 @@ jobs:
         run: npm test
       - name: Uçtan uca testler
         run: npm run test:e2e
+      - name: Web paneli uçtan uca testleri
+        run: |
+          (cd web && npm ci)
+          npm run test:e2e:web

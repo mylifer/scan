@@ -73,12 +73,12 @@ export default function TaxCalendarScreen() {
                     backgroundColor: st.card,
                   }}>
                   <Text style={{ fontFamily, fontSize: 13, fontWeight: '500', color: st.cardForeground }}>
-                    Muhtasar ve Ba-Bs
+                    Muhtasar
                   </Text>
                   <WebSwitch
                     checked={showAll}
                     onCheckedChange={setShowAll}
-                    accessibilityLabel="Muhtasar ve Ba-Bs'yi göster"
+                    accessibilityLabel="Muhtasarı göster"
                   />
                 </View>
               }
@@ -180,8 +180,8 @@ export default function TaxCalendarScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}>
-      <ListSection footer="Muhtasar yalnızca çalışanınız ya da kira stopajınız varsa verilir; Ba-Bs formlarını genellikle muhasebeciniz verir.">
-        <ListRow title="Muhtasar ve Ba-Bs'yi Göster" accessory={<Switch value={showAll} onValueChange={setShowAll} accessibilityLabel="Muhtasar ve Ba-Bs'yi göster" />} isLast />
+      <ListSection footer="Muhtasar yalnızca çalışanınız ya da kira stopajınız varsa verilir.">
+        <ListRow title="Muhtasarı Göster" accessory={<Switch value={showAll} onValueChange={setShowAll} accessibilityLabel="Muhtasarı göster" />} isLast />
       </ListSection>
 
       {groups.map((g) => (

@@ -35,6 +35,7 @@ import { deleteReceipt, listReceipts, loadCustomCategories, markReceiptsSent } f
 import { exportExcel, exportPackage } from "@/lib/receiptExport";
 import { sortRows, type SortColumn, type SortState } from "@/lib/receiptTable";
 import { CategoryBadge, getCategoryVisuals } from "@/components/category-badge";
+import { BackupReminder } from "@/components/settings/backup-reminder";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
@@ -527,6 +528,8 @@ export function ReceiptsView() {
           </Button>
         </div>
       </Card>
+
+      <BackupReminder />
 
       {/* Veri kontrolü: hatalı VKN ve kesin mükerrer fişler */}
       {!loading && (sorunlar.vkn.size > 0 || sorunlar.mukerrer.size > 0) && (
