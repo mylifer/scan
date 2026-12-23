@@ -161,15 +161,25 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
 1. **Aylık bütçe (`src/lib/budgetSync.ts`, 008 `user_settings`):** Cihazda (mobil AsyncStorage, web localStorage) kullanıcıya özel kopya + bulut. Girişte ve ekran açıldıkça (dakikada en fazla bir) buluttan okunur; bulutta satır yoksa cihaz değeri yazılır. İnternetsiz değişiklik `budget:monthly:<uid>:pending` ile işaretlenir ve sonraki eşitlemede buluttakini ezer. Tablo yoksa (008 kurulmamışsa) eskisi gibi yalnız cihazda çalışır. Bulut erişimi `setBudgetRemote` ile verilir (mobil `useAuth`, web `AuthProvider`); `lib/budget.ts` Supabase'i doğrudan içe aktarmaz (testler için).
 2. **Hata kaydı (`app_errors`, 006):** Mobil `src/services/errorLog.ts`, web `web/src/lib/errorLog.ts` → `reportError`. Web'de `ErrorReporter` (kök layout) yakalanmamış hataları, `(app)/error.tsx` sayfa hatalarını yazar. İnternet hataları, eski sürüm parçası hataları (VersionGuard yeniler), tarayıcı eklentisi hataları, oturumsuz durumlar ve aynı sekmede tekrarlanan hata yazılmaz; sekme başına en fazla 30 kayıt. Kayıtlar Ayarlar → Hata Kayıtları'nda (mobil + web birlikte) görünür. Harici servis (Sentry vb.) yoktur.
 
-4. **Yedek (010):** Her pazar 04:17'de `yedek.al()` (pg_cron) fiş kayıtlarını dışarıya kapalı `yedek.anlik` tablosuna jsonb olarak kopyalar, son 12 kopya kalır; fotoğraf içermez ve aynı Supabase projesinde durur. Geri almak için: SQL Editor'de `select id, alindi_at, fis_adedi from yedek.anlik order by id desc`, sonra `insert into public.receipts select r.* from yedek.anlik y, jsonb_populate_recordset(null::public.receipts, y.icerik->'receipts') r where y.id = <id> on conflict (id) do nothing` (`toplam_kdv` gibi üretilen sütun varsa sütunları tek tek yazın). Proje dışı yedek ZIP'tir: `user_extras.son_yedek_at` 30 günden eskiyse mobil ana sayfa ve web Fişler hatırlatır; fotoğrafı eksik yedek "alındı" sayılmaz.
-5. **Üyelik:** Supabase'de yeni kayıt kapalı (`disable_signup`); uygulamada "Hesap Oluştur" yoktur.
-
 3. **Fiş kalemleri (009, `receipt_items`):**
    - Kurallar, istem parçası ve şema tek yerde: `supabase/functions/_shared/kalemler.ts` (uygulama `src/lib/kalemler.ts` üzerinden kullanır; Deno'da da çalışsın diye başka dosya içe aktarmaz).
    - **Yeni fişler:** Kalemler fiş okumasıyla **aynı istekte** okunur (kota harcamaz). `ReceiptData.kalemler` formdan geçerken `ReceiptFormValues.kalemler` ile taşınır (düzenlenmez); kayıttan sonra `kalemleriKaydet` yazar ve `kalem_durumu`'nu `okundu`/`yok` yapar. Bu adım hata fırlatmaz; yazılamazsa fiş geriye dönük okumaya kalır. `kalemler === undefined` elle giriş demektir.
    - **Eski fişler:** `kalem-doldur` fonksiyonu (`--no-verify-jwt`; kimlik doğrulaması içeride). pg_cron 06:00–07:59 UTC arası 5 dakikada bir `x-kalem-cron` başlığıyla çağırır (gizli değer Vault'ta `kalem_cron_secret`, `kalem_cron_dogrula` ile doğrulanır). Fonksiyon yalnızca **Pasifik 23:00–23:55** (kota sıfırlanmadan önceki saat) çalışır, yalnızca Flash modelleri, model başına 12,5 sn aralık (dakikada 5), çağrı başına en fazla ~140 sn (Gemini isteği 40 sn, fotoğraf 15 sn sınırlı; aşılırsa fiş sıraya döner). 429/5xx'te fiş sıraya döner, model o çağrıda bırakılır. Fişler `isleniyor` ile kilitlenir (10 dk sonra yeniden alınır), 3 başarısız denemede `okunamadi`.
    - **Deneme:** Oturumlu kullanıcı `{deneme: true, model, adet≤20}`; web Ayarlar → Fiş Kalemleri (`kalemDenemesiYap` istenen sayıya ulaşana kadar art arda çağırır). Kalite ölçüsü `kalemlerTutarli` (kalem toplamı fiş toplamının ±%1'i).
    - Fişin tutar/KDV alanlarına **asla** dokunulmaz. Fotoğraf değişince `kalemleriSifirla` eski kalemleri siler; çöpten/yedekten geri yüklenen fişin kalemleri yoktur, `kalem_durumu` boş gelir ve yeniden okunur.
+4. **Yedek (010):** Her pazar 04:17'de `yedek.al()` (pg_cron) fiş kayıtlarını dışarıya kapalı `yedek.anlik` tablosuna jsonb olarak kopyalar, son 12 kopya kalır; fotoğraf içermez ve aynı Supabase projesinde durur. Proje dışı yedek ZIP'tir: `user_extras.son_yedek_at` 30 günden eskiyse mobil ana sayfa ve web Fişler hatırlatır; fotoğrafı eksik yedek "alındı" sayılmaz.
+   Kopyadan geri alma (SQL Editor; önce `select id, alindi_at, fis_adedi from yedek.anlik order by id desc`; var olan fişlere dokunmaz):
+   ```sql
+   do $$
+   declare s text;
+   begin
+     select string_agg(quote_ident(column_name), ', ') into s from information_schema.columns
+       where table_schema = 'public' and table_name = 'receipts' and is_generated = 'NEVER';
+     execute format('insert into public.receipts (%1$s) select %1$s from jsonb_populate_recordset(null::public.receipts,
+       (select icerik->''receipts'' from yedek.anlik where id = %2$s)) on conflict (id) do nothing', s, 1); -- 1: kopyanın id'si
+   end $$;
+   ```
+5. **Üyelik:** Supabase'de yeni kayıt kapalı (`disable_signup`); uygulamada "Hesap Oluştur" yoktur.
 
 ### D. Yeni Sürüm Koruması (Chunk 404)
 GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm uyumsuzluğu koruması çalışmaz. Yerine şunlar kullanılır, kaldırılmamalıdır:
