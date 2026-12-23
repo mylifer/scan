@@ -16,6 +16,12 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.60.0 · Web 1.9.0 — `054320e`
+- **"KDV'ye dahil değil" işareti (mobil + web):** Muhasebecinizin kabul etmediği fişleri tek tek ya da toplu işaretleyebiliyorsunuz. Fiş harcamalarınızda kalıyor, KDV hesabına, "KDV alacağı" toplamına ve Excel özetindeki alacağa katılmıyor. KDV sayfasında kaç fişin ve ne kadar KDV'nin sayılmadığı yazıyor. İşaret istediğiniz an kaldırılabilir.
+- **"Faaliyet dışı" işareti (mobil + web):** İşinizle ilgisiz görünen fişler için hatırlatma. Hesabı değiştirmez; KDV sayfasında tutarı gösterilir ki muhasebecinize sorabilesiniz.
+- **Süzme:** Telefonda Tüm Fişler → Fiş İşareti, web'de Fişler → İşaret ile yalnızca işaretli fişler listelenir.
+- Kurulum gerekmez: işaretler fişin etiketlerinde saklanır; yedekte ve çöp kutusunda korunur.
+
 ## 1.59.0 · Web 1.8.0 — `c8e56cc`
 - **Önceki dönemden devreden KDV (mobil + web):** Son KDV beyannamenizdeki "Sonraki Döneme Devreden KDV" tutarını KDV sayfasından bir kez giriyorsunuz; uygulama sonraki ayları bu tutardan başlayarak hesaplıyor ve ödenecek KDV'den düşüyor. Aradaki bir ayın e-Faturaları alınamazsa tahmini bir rakam yerine uyarı gösteriliyor. Yeni beyanname verilince tutarı güncelleyin.
 - **İndirim süresi geçen fişler sayılmıyor (mobil + web):** Bir fişin KDV'si en geç izleyen yılın sonuna kadar indirilebiliyor (2024 fişi 2026'da indirilemez). Bu fişler artık toplama katılmıyor, kaç tane olduğu ve tutarı sayfada yazıyor. Yeni fişte de kaydetmeden önce uyarı çıkıyor.
