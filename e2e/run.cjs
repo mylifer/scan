@@ -18,7 +18,8 @@ try {
 }
 
 const ROOT = path.resolve(__dirname, '..', 'dist-e2e');
-const PORT = 8799;
+const [PARCA, PARCA_SAYISI] = (process.env.E2E_PARCA || '1/1').split('/').map(Number);
+const PORT = 8799 + PARCA;
 const APP = `http://localhost:${PORT}/scan/`;
 const PHOTO = fs.readFileSync(path.join(__dirname, 'fixtures', 'fis.jpg'));
 const EXECUTABLE = process.env.CHROMIUM_PATH || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
@@ -573,6 +574,40 @@ test('muhasebeciye gönderildi: toplu ve tek tek işaretlenir, dışa aktarımda
   await close();
 });
 
+test('fiş işareti: detaydan ve toplu konur, etiketler korunur, süzülür', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: thisMonth() });
+  const migros = () => backend.db.receipts.find((r) => r.firma_adi === 'MİGROS TİCARET A.Ş.');
+  migros().etiketler = ['proje x'];
+  await page.getByText('Tüm Fişler', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  await page.getByText('MİGROS TİCARET A.Ş.').last().click();
+  await page.waitForTimeout(1200);
+  await page.getByLabel("KDV'ye dahil değil", { exact: true }).click();
+  await page.waitForTimeout(1000);
+  assert.deepEqual(migros().etiketler, ['KDV dışı', 'proje x']);
+  assert.equal(await page.getByPlaceholder('ör. X projesi, müşteri yemeği').inputValue(), 'KDV dışı, proje x', 'form da güncellenmeli (Kaydet geri almasın)');
+  await page.goBack();
+  await page.waitForTimeout(1200);
+  await page.getByText('Seç', { exact: true }).last().click();
+  await page.waitForTimeout(300);
+  await page.getByText(`Tümünü Seç (${backend.db.receipts.length})`).click();
+  await page.getByText('İşaretle', { exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.getByText(`Faaliyet dışı (${backend.db.receipts.length})`).click();
+  await page.waitForTimeout(1500);
+  assert.ok(backend.db.receipts.every((r) => r.etiketler.includes('faaliyet dışı')), 'hepsi işaretlenmeli');
+  assert.deepEqual(migros().etiketler, ['faaliyet dışı', 'KDV dışı', 'proje x']);
+  await page.getByText('Fiş İşareti').click();
+  await page.waitForTimeout(300);
+  await page.getByText("KDV'ye dahil değil (1)").click();
+  await page.waitForTimeout(500);
+  // Arkadaki ana sayfa da DOM'da durur: yalnızca görünen satırlara bakılır
+  assert.equal(await page.getByText('ESKİ AY FİRMASI').filter({ visible: true }).count(), 0, 'yalnız işaretli fiş kalmalı');
+  assert.ok((await page.getByText('MİGROS TİCARET A.Ş.').count()) >= 1);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('tüm fişler: hepsi seçilip muhasebeciye gönderildi olarak işaretlenir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: thisMonth() });
   await page.getByText('Tüm Fişler', { exact: true }).click();
@@ -892,8 +927,9 @@ test('süresi dolmuş sıfırlama bağlantısı anlaşılır uyarı verir', asyn
   const server = await startServer(ROOT, PORT);
   const browser = await chromium.launch({ executablePath: EXECUTABLE });
   let failed = 0;
-  // E2E_ONLY=metin: yalnızca adında bu metin geçen testler
-  for (const t of tests.filter((x) => !process.env.E2E_ONLY || x.name.includes(process.env.E2E_ONLY))) {
+  // E2E_ONLY=metin: yalnızca adında bu metin geçen testler. E2E_PARCA=1/3: testlerin üçte biri (parçalar aynı anda çalışabilir)
+  const secilen = tests.filter((x, i) => (!process.env.E2E_ONLY || x.name.includes(process.env.E2E_ONLY)) && i % PARCA_SAYISI === PARCA - 1);
+  for (const t of secilen) {
     const started = Date.now();
     try {
       await t.fn(browser);
@@ -905,7 +941,7 @@ test('süresi dolmuş sıfırlama bağlantısı anlaşılır uyarı verir', asyn
   }
   await browser.close();
   server.close();
-  const ran = tests.filter((x) => !process.env.E2E_ONLY || x.name.includes(process.env.E2E_ONLY)).length;
+  const ran = secilen.length;
   console.log(`\n${ran - failed}/${ran} geçti`);
   process.exit(failed ? 1 : 0);
 })();

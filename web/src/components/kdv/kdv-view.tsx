@@ -1,6 +1,7 @@
 "use client";
 
 import { ayAdiYil, aySonucu, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from "@shared/lib/devredenKdv";
+import { isaretNotlari } from "@shared/lib/fisIsareti";
 import { formatTL } from "@shared/lib/format";
 import { ayEkle, devredenFisAylari, kdvAyHesapla, type KdvAy } from "@shared/lib/kdvAy";
 import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir, QNB_TIMEOUT_MS } from "@shared/lib/kdvYukle";
@@ -12,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   FileSpreadsheet,
+  Flag,
   Info,
   Pencil,
   Receipt,
@@ -467,6 +469,13 @@ export function KdvView() {
                 </span>
               </div>
             ) : null}
+
+            {kdv && isaretNotlari(kdv.fis).map((not) => (
+              <div key={not} className="flex items-center gap-1.5 text-xs text-muted">
+                <Flag className="size-3.5 shrink-0 text-amber-500" />
+                <span>{not}</span>
+              </div>
+            ))}
 
             {(kdv?.fis.eslesen ?? 0) > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-muted">

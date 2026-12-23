@@ -1,6 +1,7 @@
 "use client";
 
 import { allCategories, categoryLabel } from "@shared/lib/categories";
+import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretli, KDV_DISI, kdvDisiToplam } from "@shared/lib/fisIsareti";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { periodRange, stepPeriod, switchMode, type Period } from "@shared/lib/period";
 import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras";
@@ -17,6 +18,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   Filter,
+  Flag,
   Image as ImageIcon,
   Package,
   Plus,
@@ -31,7 +33,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Label, SearchField, type Selection, Skeleton, Table, Tabs, toast, ProgressBar, Tag, TagGroup } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import { deleteReceipt, listReceipts, loadCustomCategories, markReceiptsSent } from "@/lib/receipts";
+import { deleteReceipt, isaretleReceipts, listReceipts, loadCustomCategories, markReceiptsSent } from "@/lib/receipts";
 import { exportExcel, exportPackage } from "@/lib/receiptExport";
 import { sortRows, type SortColumn, type SortState } from "@/lib/receiptTable";
 import { CategoryBadge, getCategoryVisuals } from "@/components/category-badge";
@@ -39,6 +41,7 @@ import { BackupReminder } from "@/components/settings/backup-reminder";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
+const ISARETLER: FisIsareti[] = [KDV_DISI, FAALIYET_DISI];
 
 type Loaded = { key: string; rows: ReceiptRecord[]; error?: string };
 
@@ -51,6 +54,7 @@ export function ReceiptsView() {
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState<Set<string>>(new Set());
   const [sentFilter, setSentFilter] = useState<SentFilter>("all");
+  const [isaretFiltresi, setIsaretFiltresi] = useState<IsaretFiltresi>("all");
   /** Veri kontrolü: yalnız hatalı VKN'li ya da kesin mükerrer fişleri göster */
   const [sorunFiltre, setSorunFiltre] = useState<"vkn" | "mukerrer" | null>(null);
   const [sort, setSort] = useState<SortState>({ column: "tarih", dir: "desc" });
@@ -99,11 +103,12 @@ export function ReceiptsView() {
           match(r) &&
           (catFilter.size === 0 || catFilter.has(r.kategori)) &&
           matchesSentFilter(r, sentFilter) &&
+          isaretFiltresineUyar(r, isaretFiltresi) &&
           (!aktifSorun || sorunlar[aktifSorun].has(r.id)),
       ),
       sort,
     );
-  }, [rows, query, catFilter, sentFilter, sort, aktifSorun, sorunlar]);
+  }, [rows, query, catFilter, sentFilter, isaretFiltresi, sort, aktifSorun, sorunlar]);
   // Gönderim ayları: seçili dönemdeki fişlerin gönderildiği aylar (seçili ay listede yoksa da gösterilir, kaldırılabilsin)
   const sentMonths = useMemo(() => {
     const groups = sentMonthGroups(rows);
@@ -181,6 +186,14 @@ export function ReceiptsView() {
       setReloadTick((t) => t + 1);
     });
 
+  const onIsaret = (isaret: FisIsareti, acik: boolean) =>
+    run("isaret", async () => {
+      const n = await isaretleReceipts(selectedRows.map((r) => r.id), isaret, acik);
+      toast.success(acik ? `${n} fiş işaretlendi: ${ISARET_ETIKETLERI[isaret]}` : `${n} fişin işareti kaldırıldı`);
+      resetView();
+      setReloadTick((t) => t + 1);
+    });
+
   const onDelete = () =>
     run("delete", async () => {
       let trash = 0;
@@ -252,7 +265,7 @@ export function ReceiptsView() {
           </div>
           <div className="text-xs font-medium text-muted">Düşülebilir Toplam KDV</div>
           <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
-            {loading ? <Skeleton className="h-7 w-28 my-0.5" /> : `${formatTL(summary.toplamKdv)}`}
+            {loading ? <Skeleton className="h-7 w-28 my-0.5" /> : `${formatTL(summary.toplamKdv - kdvDisiToplam(filtered))}`}
           </div>
           <div className="text-[11px] text-muted mt-1 tabular-nums truncate">
             %1: {formatTL(summary.kdv1)} · %10: {formatTL(summary.kdv10)} · %20: {formatTL(summary.kdv20)}
@@ -506,6 +519,36 @@ export function ReceiptsView() {
           </Dropdown.Popover>
         </Dropdown>
 
+        {/* Fiş işareti filtresi: faaliyet dışı ya da KDV'ye dahil değil */}
+        <Dropdown>
+          <Button variant="outline" size="sm" className="gap-1.5">
+            <Flag className="size-3.5" /> {isaretFiltresi === "all" ? "İşaret" : ISARET_ETIKETLERI[isaretFiltresi]}
+          </Button>
+          <Dropdown.Popover placement="bottom start" className="w-64">
+            <Dropdown.Menu
+              aria-label="Fiş işaretine göre filtrele"
+              selectionMode="single"
+              selectedKeys={[isaretFiltresi]}
+              onSelectionChange={(keys) => {
+                setIsaretFiltresi(keys === "all" ? "all" : (([...keys][0] as IsaretFiltresi | undefined) ?? "all"));
+                resetView();
+              }}
+            >
+              <Dropdown.Item id="all" textValue="Tümü">
+                <Label className="text-xs">Tümü</Label>
+                <Dropdown.ItemIndicator className="ms-auto" />
+              </Dropdown.Item>
+              {ISARETLER.map((i) => (
+                <Dropdown.Item key={i} id={i} textValue={ISARET_ETIKETLERI[i]}>
+                  <Label className="text-xs">{ISARET_ETIKETLERI[i]}</Label>
+                  <span className="text-[11px] text-muted tabular-nums">{rows.filter((r) => isaretli(r, i)).length}</span>
+                  <Dropdown.ItemIndicator className="ms-auto" />
+                </Dropdown.Item>
+              ))}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown>
+
         {/* Dışa Aktarım Düğmeleri */}
         <div className="ml-auto flex items-center gap-1.5">
           <Button
@@ -630,8 +673,43 @@ export function ReceiptsView() {
               <Send className="size-3.5" /> Gönderildi işaretle
             </Button>
             <Button size="sm" variant="outline" className="gap-1.5" onPress={() => onMarkSent(false)} isDisabled={!!busy}>
-              <X className="size-3.5" /> İşareti kaldır
+              <X className="size-3.5" /> Gönderildi işaretini kaldır
             </Button>
+            <Dropdown>
+              <Button size="sm" variant="outline" className="gap-1.5" isDisabled={!!busy}>
+                <Flag className="size-3.5" /> Faaliyet / KDV işareti
+              </Button>
+              <Dropdown.Popover placement="bottom end" className="w-72">
+                <Dropdown.Menu
+                  aria-label="Seçili fişlere işaret koy"
+                  onAction={(key) => {
+                    const [islem, isaret] = String(key).split("|");
+                    void onIsaret(isaret as FisIsareti, islem === "koy");
+                  }}
+                >
+                  {ISARETLER.flatMap((i) => {
+                    const adet = selectedRows.filter((r) => isaretli(r, i)).length;
+                    return [
+                      ...(adet < selectedRows.length
+                        ? [
+                            <Dropdown.Item key={`koy|${i}`} id={`koy|${i}`} textValue={ISARET_ETIKETLERI[i]}>
+                              <Label className="text-xs">{ISARET_ETIKETLERI[i]}</Label>
+                              <span className="ms-auto text-[11px] text-muted">{i === KDV_DISI ? "KDV hesabından çıkar" : "yalnızca hatırlatma"}</span>
+                            </Dropdown.Item>,
+                          ]
+                        : []),
+                      ...(adet
+                        ? [
+                            <Dropdown.Item key={`kaldir|${i}`} id={`kaldir|${i}`} textValue={`${ISARET_ETIKETLERI[i]} işaretini kaldır`}>
+                              <Label className="text-xs">{`"${ISARET_ETIKETLERI[i]}" işaretini kaldır`}</Label>
+                            </Dropdown.Item>,
+                          ]
+                        : []),
+                    ];
+                  })}
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
             <Button size="sm" variant="danger-soft" className="gap-1.5" onPress={() => setConfirmDelete(true)} isDisabled={!!busy}>
               <Trash2 className="size-3.5" /> Sil
             </Button>
@@ -748,7 +826,14 @@ export function ReceiptsView() {
 
                       {/* Kategori Minimalist Monogram & Status Dot Rozeti (Option 02) */}
                       <Table.Cell>
-                        <CategoryBadge category={r.kategori} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <CategoryBadge category={r.kategori} />
+                          {ISARETLER.filter((i) => isaretli(r, i)).map((i) => (
+                            <Chip key={i} size="sm" variant="soft" color={i === KDV_DISI ? "danger" : "warning"} className="whitespace-nowrap">
+                              {ISARET_ETIKETLERI[i]}
+                            </Chip>
+                          ))}
+                        </div>
                       </Table.Cell>
 
                       {/* KDV Tutarı */}

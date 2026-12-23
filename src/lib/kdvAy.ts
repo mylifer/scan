@@ -1,5 +1,6 @@
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
 import type { ReceiptRecord } from '../types/receipt';
+import { FAALIYET_DISI, isaretli, KDV_DISI } from './fisIsareti';
 
 /**
  * Tarihi daha eski olup bu ayın hesabına giren fişler (geç gönderilen ya da bekleyen), aya göre.
@@ -33,6 +34,10 @@ export interface KdvAy {
     eslesen: number;
     /** İndirim süresi dolduğu için sayılmayan fişler (bkz. kdvSuresiGecti); yoksa alan bulunmaz */
     suresiGecen?: { kdv: number; adet: number };
+    /** "KDV'ye dahil değil" işaretli olduğu için sayılmayan fişler (bkz. fisIsareti); yoksa alan bulunmaz */
+    kdvDisi?: { kdv: number; adet: number };
+    /** "Faaliyet dışı" işaretli olup toplama dahil edilen fişler; yoksa alan bulunmaz */
+    faaliyetDisi?: { kdv: number; adet: number };
     /** Yalnızca bu ayın tarihli fişlerinin KDV toplamı */
     buAyKdv?: number;
     /** Bu ayın tarihli fiş adedi */
@@ -215,6 +220,7 @@ export function devredenFisAylari(
  * Fişler fisKdvAyi'ye göre döneme atanır: gönderilenler gönderim ayı − 1, gönderilmeyenler bulunulan ay − 1
  * (fiş tarihi daha yeniyse kendi ayı). Daha eski tarihli fişler `fis.devredenler` altında aya göre ayrı kalemler
  * halinde listelenir. İndirim süresi dolan fişler (kdvSuresiGecti) toplama katılmaz, `fis.suresiGecen` altında sayılır.
+ * "KDV'ye dahil değil" işaretli fişler de katılmaz (`fis.kdvDisi`); "Faaliyet dışı" işareti yalnızca bilgidir (`fis.faaliyetDisi`).
  *
  * oncekiGelen: devreden fişlerin kendi aylarındaki gelen e-Faturalar (bkz. devredenFisAylari). Bu faturaların KDV'si
  * kendi aylarında sayıldığı için burada toplanmaz; yalnızca o aydan devreden fişin aynı alışveriş olup olmadığına
@@ -256,6 +262,8 @@ export function kdvAyHesapla(
   let eslesen = 0;
   let buAyKdv = 0;
   const suresiGecen = { kdv: 0, adet: 0 };
+  const kdvDisi = { kdv: 0, adet: 0 };
+  const faaliyetDisi = { kdv: 0, adet: 0 };
   let buAyAdet = 0;
   const devredenMap = new Map<string, { kdv: number; adet: number }>();
 
@@ -273,6 +281,16 @@ export function kdvAyHesapla(
     }
     const fisAy = (fis.tarih || '').slice(0, 7);
     const kdv = fis.toplam_kdv ?? 0;
+    // Eşleştirmeden sonra: e-Faturası olan fişin KDV'si zaten faturadan sayılır, buradan çıkarılmış gibi görünmesin
+    if (isaretli(fis, KDV_DISI)) {
+      kdvDisi.kdv = r2(kdvDisi.kdv + kdv);
+      kdvDisi.adet += 1;
+      continue;
+    }
+    if (isaretli(fis, FAALIYET_DISI)) {
+      faaliyetDisi.kdv = r2(faaliyetDisi.kdv + kdv);
+      faaliyetDisi.adet += 1;
+    }
     if (ay && fisAy && fisAy < ay) {
       const prev = devredenMap.get(fisAy) || { kdv: 0, adet: 0 };
       devredenMap.set(fisAy, { kdv: r2(prev.kdv + kdv), adet: prev.adet + 1 });
@@ -317,6 +335,8 @@ export function kdvAyHesapla(
       adet: fisAdet,
       eslesen,
       ...(suresiGecen.adet > 0 ? { suresiGecen } : {}),
+      ...(kdvDisi.adet > 0 ? { kdvDisi } : {}),
+      ...(faaliyetDisi.adet > 0 ? { faaliyetDisi } : {}),
       ...(devredenler.length > 0
         ? {
             buAyKdv,

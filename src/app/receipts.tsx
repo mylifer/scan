@@ -13,8 +13,10 @@ import { Toolbar, useToolbarHeight } from '../components/ui/Toolbar';
 import { useAllReceipts } from '../hooks/useAllReceipts';
 import { showActionSheet } from '../lib/actionSheet';
 import { showAlert } from '../lib/alert';
+import { showIsaretSheet } from '../lib/bulkIsaret';
 import { showSentSheet } from '../lib/bulkSent';
 import { errorMessage } from '../lib/errors';
+import { FAALIYET_DISI, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretli, KDV_DISI, kdvDisiToplam } from '../lib/fisIsareti';
 import { round2 } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { receiptMatcher } from '../lib/search';
@@ -32,20 +34,29 @@ export default function AllReceiptsScreen() {
   const [sort, setSort] = useState<SortKey>('newest');
   const [pulling, setPulling] = useState(false);
   const [sentFilter, setSentFilter] = useState<SentFilter>('all');
+  const [isaretFiltresi, setIsaretFiltresi] = useState<IsaretFiltresi>('all');
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
   const sentCount = useMemo(() => (receipts ?? []).filter((r) => r.muhasebe_gonderildi_at).length, [receipts]);
+  const isaretSayisi = useMemo(
+    () => ({
+      [FAALIYET_DISI]: (receipts ?? []).filter((r) => isaretli(r, FAALIYET_DISI)).length,
+      [KDV_DISI]: (receipts ?? []).filter((r) => isaretli(r, KDV_DISI)).length,
+    }),
+    [receipts],
+  );
   const sentMonths = useMemo(() => sentMonthGroups(receipts ?? []), [receipts]);
   const filtered = useMemo(() => {
     const matches = receiptMatcher(query);
-    return sortReceipts((receipts ?? []).filter((r) => matchesSentFilter(r, sentFilter) && matches(r)), sort);
-  }, [receipts, query, sort, sentFilter]);
+    return sortReceipts((receipts ?? []).filter((r) => matchesSentFilter(r, sentFilter) && isaretFiltresineUyar(r, isaretFiltresi) && matches(r)), sort);
+  }, [receipts, query, sort, sentFilter, isaretFiltresi]);
   const totals = useMemo(
     () => ({
       total: round2(filtered.reduce((a, r) => a + r.toplam_tutar, 0)),
       kdv: round2(filtered.reduce((a, r) => a + r.toplam_kdv, 0)),
+      kdvDisi: kdvDisiToplam(filtered),
     }),
     [filtered],
   );
@@ -83,6 +94,24 @@ export default function AllReceiptsScreen() {
         onPress: () => {
           haptics.select();
           setSentFilter(o.key);
+        },
+      })),
+    });
+  }
+
+  function chooseIsaretFiltresi() {
+    const opts: { key: IsaretFiltresi; label: string }[] = [
+      { key: 'all', label: `Tümü (${receipts?.length ?? 0})` },
+      { key: FAALIYET_DISI, label: `${ISARET_ETIKETLERI[FAALIYET_DISI]} (${isaretSayisi[FAALIYET_DISI]})` },
+      { key: KDV_DISI, label: `${ISARET_ETIKETLERI[KDV_DISI]} (${isaretSayisi[KDV_DISI]})` },
+    ];
+    showActionSheet({
+      title: 'Fiş İşareti',
+      options: opts.map((o) => ({
+        label: o.key === isaretFiltresi ? `✓ ${o.label}` : o.label,
+        onPress: () => {
+          haptics.select();
+          setIsaretFiltresi(o.key);
         },
       })),
     });
@@ -166,7 +195,7 @@ export default function AllReceiptsScreen() {
           <EmptyState icon={{ sf: 'doc.text.viewfinder', ion: 'scan-outline' }} title="Fiş Yok" message="Henüz hiç fiş kaydetmediniz." />
         ) : (
           <>
-            <SummaryCard total={totals.total} kdv={totals.kdv} count={filtered.length} compare={null} />
+            <SummaryCard total={totals.total} kdv={totals.kdv} kdvDisi={totals.kdvDisi} count={filtered.length} compare={null} />
             <View style={{ marginHorizontal: 16, marginBottom: 16 }}>
               <SearchField value={query} onChangeText={setQuery} placeholder="Firma, tutar, etiket ya da not ara" />
             </View>
@@ -182,13 +211,24 @@ export default function AllReceiptsScreen() {
                 />
               </ListSection>
             ) : null}
+            {isaretSayisi[FAALIYET_DISI] + isaretSayisi[KDV_DISI] > 0 || isaretFiltresi !== 'all' ? (
+              <ListSection>
+                <ListRow
+                  title="Fiş İşareti"
+                  value={isaretFiltresi === 'all' ? 'Tümü' : ISARET_ETIKETLERI[isaretFiltresi]}
+                  icon={{ sf: 'flag', ion: 'flag-outline', color: theme.orange }}
+                  chevron
+                  onPress={chooseIsaretFiltresi}
+                />
+              </ListSection>
+            ) : null}
             {filtered.length === 0 ? (
               <ListSection>
                 <ListRow title="Eşleşen fiş yok" disabled />
               </ListSection>
             ) : (
               <ReceiptList
-                key={`${query}|${sort}|${sentFilter}`}
+                key={`${query}|${sort}|${sentFilter}|${isaretFiltresi}`}
                 receipts={filtered}
                 sort={sort}
                 header={`Fişler · ${filtered.length}`}
@@ -201,13 +241,24 @@ export default function AllReceiptsScreen() {
       </ScrollView>
       {selecting && (
         <Toolbar>
-          <Button
-            title={selectedList.length ? `Gönderildi (${selectedList.length})` : 'Gönderildi'}
-            icon={{ sf: 'paperplane.fill', ion: 'paper-plane' }}
-            onPress={() => showSentSheet(selectedList, run)}
-            loading={busy}
-            disabled={!selectedList.length || busy}
-          />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button
+              title="İşaretle"
+              variant="gray"
+              icon={{ sf: 'flag', ion: 'flag-outline' }}
+              onPress={() => showIsaretSheet(selectedList, run)}
+              disabled={!selectedList.length || busy}
+              style={{ flex: 1, paddingHorizontal: 8 }}
+            />
+            <Button
+              title={selectedList.length ? `Gönderildi (${selectedList.length})` : 'Gönderildi'}
+              icon={{ sf: 'paperplane.fill', ion: 'paper-plane' }}
+              onPress={() => showSentSheet(selectedList, run)}
+              loading={busy}
+              disabled={!selectedList.length || busy}
+              style={{ flex: 1.4, paddingHorizontal: 8 }}
+            />
+          </View>
         </Toolbar>
       )}
     </View>

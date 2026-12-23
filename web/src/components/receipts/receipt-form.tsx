@@ -4,6 +4,8 @@ import { getCategoryVisuals } from "@/components/category-badge";
 import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
 import { formatTL, isoToTrDate, parseAmount, round2 } from "@shared/lib/format";
+import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from "@shared/lib/fisIsareti";
+import { parseTags, tagsToInput } from "@shared/lib/receiptExtras";
 import {
   emptyForm,
   formWarnings,
@@ -28,7 +30,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertDialog, Button, Card, Chip, Input, Label, ListBox, Select, Skeleton, TextArea, toast } from "@heroui/react";
+import { AlertDialog, Button, Card, Chip, Input, Label, ListBox, Select, Skeleton, Switch, TextArea, toast } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -41,6 +43,11 @@ import {
   type MukerrerFis,
 } from "@/lib/receipts";
 import { analyzeReceiptFile } from "@/lib/vision";
+
+const ISARETLER: { isaret: FisIsareti; aciklama: string }[] = [
+  { isaret: KDV_DISI, aciklama: "Harcamalarda kalır, KDV hesabına katılmaz." },
+  { isaret: FAALIYET_DISI, aciklama: "Yalnızca hatırlatma, hesabı değiştirmez." },
+];
 
 interface ReceiptFormProps {
   initialRecord?: ReceiptRecord;
@@ -526,6 +533,24 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
                   onChange={(e) => updateField("etiketler", e.target.value)}
                 />
               </div>
+
+              {ISARETLER.map(({ isaret, aciklama }) => (
+                <Switch
+                  key={isaret}
+                  isSelected={isaretli({ etiketler: parseTags(form.etiketler) }, isaret)}
+                  onChange={(acik) => updateField("etiketler", tagsToInput(isaretle(parseTags(form.etiketler), isaret, acik)))}
+                >
+                  <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
+                    <span className="flex flex-col">
+                      <span className="text-sm">{ISARET_ETIKETLERI[isaret]}</span>
+                      <span className="text-xs text-muted">{aciklama}</span>
+                    </span>
+                  </Switch.Content>
+                </Switch>
+              ))}
 
               <div className="space-y-2">
                 <Label htmlFor="notlar">Notlar</Label>

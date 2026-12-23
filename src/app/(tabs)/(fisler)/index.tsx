@@ -21,6 +21,8 @@ import { useMonthlySummary } from '../../../hooks/useMonthlySummary';
 import { useUserExtras } from '../../../hooks/useUserExtras';
 import { confirmDestructive, showActionSheet } from '../../../lib/actionSheet';
 import { showCategoryPicker } from '../../../lib/categoryPicker';
+import { showIsaretSheet } from '../../../lib/bulkIsaret';
+import { kdvDisiToplam } from '../../../lib/fisIsareti';
 import { showSentSheet } from '../../../lib/bulkSent';
 import { showAlert } from '../../../lib/alert';
 import { errorMessage } from '../../../lib/errors';
@@ -147,7 +149,7 @@ export default function DashboardScreen() {
   // Aylık özet bildirimi bu ayın güncel rakamlarıyla yeniden kurulur (kapalıysa hiçbir şey yapmaz)
   const thisMonth = isMonth && offset === 0 ? s : null;
   useEffect(() => {
-    if (thisMonth) updateMonthlySummary({ total: thisMonth.toplamGider, kdv: thisMonth.toplamKdv, count: thisMonth.fisSayisi });
+    if (thisMonth) updateMonthlySummary({ total: thisMonth.toplamGider, kdv: thisMonth.toplamKdv - kdvDisiToplam(thisMonth.fisler), count: thisMonth.fisSayisi });
   }, [thisMonth]);
 
   // Bildirimden gelindiyse (?ay=2026-09) o ayı aç
@@ -419,6 +421,7 @@ export default function DashboardScreen() {
     <SummaryCard
       total={s?.toplamGider ?? 0}
       kdv={s?.toplamKdv ?? 0}
+      kdvDisi={kdvDisiToplam(s?.fisler ?? [])}
       count={s?.fisSayisi ?? 0}
       compare={isMonth ? compareWithPreviousMonth(trend, offset, s?.toplamGider ?? 0) : null}
       budget={isMonth ? budget : null}
@@ -764,6 +767,13 @@ export default function DashboardScreen() {
                       onPress={bulkSent}
                       disabled={!selectedList.length || bulkBusy}>
                       Gönderildi Olarak İşaretle
+                    </WebButton>
+                    <WebButton
+                      variant="secondary"
+                      icon={{ sf: 'flag', ion: 'flag-outline' }}
+                      onPress={() => showIsaretSheet(selectedList, bulk)}
+                      disabled={!selectedList.length || bulkBusy}>
+                      Faaliyet / KDV İşareti
                     </WebButton>
                     <WebButton
                       variant="destructive"

@@ -18,6 +18,7 @@ Türkiye'deki POS fişlerini kamerayla okuyup gider ve KDV takibi yapan Expo (Re
 - **Dışa aktarma:** Excel (.xlsx; her fişin yanında fotoğrafı, tıklayınca kendi sayfasında tam boyutu; çok aylı dönemlerde "Aylar" sayfası) ve Muhasebe Paketi (Excel + tüm fotoğraflar, ZIP; akış olarak üretilir)
 - **Fiş kalemleri:** Ürün satırları fiş okunurken aynı istekte okunur (kota harcamaz) ve fiş detayında listelenir. Eski fişler, Gemini günlük kotası yenilenmeden önceki saatte o gün kullanılmayan kotayla sunucuda okunur (`009_receipt_items.sql`, `supabase/functions/kalem-doldur`); Ayarlar → Fiş Kalemleri'nde deneme yapılabilir
 - **KDV dengesi:** Ay ay kestiğim / düşebileceğim KDV, son beyannameden devreden KDV (`010_user_extras_yedek.sql`); e-Faturasıyla aynı alışveriş olan fişler (geç gönderilenler dahil) iki kez sayılmaz
+- **Fiş işaretleri:** "Faaliyet dışı" (hatırlatma, hesabı değiştirmez) ve "KDV'ye dahil değil" (harcamada kalır, KDV hesabına katılmaz); tek tek ya da toplu, süzülebilir ve geri alınabilir
 - **Ayarlar:** Hesap, aylık bütçe (hesaba kaydedilir, web paneliyle ortak; `008_user_settings.sql`), KDV hatırlatıcısı (iPhone, her ayın 25'i), depolama kullanımı, kategoriler, yapay zekâ modeli, hata kayıtları (telefon ve web hataları birlikte), sürüm bilgisi
 
 ## Web paneli (masaüstü)
