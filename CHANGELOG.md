@@ -16,6 +16,16 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.59.0 · Web 1.8.0 — `c8e56cc`
+- **Önceki dönemden devreden KDV (mobil + web):** Son KDV beyannamenizdeki "Sonraki Döneme Devreden KDV" tutarını KDV sayfasından bir kez giriyorsunuz; uygulama sonraki ayları bu tutardan başlayarak hesaplıyor ve ödenecek KDV'den düşüyor. Aradaki bir ayın e-Faturaları alınamazsa tahmini bir rakam yerine uyarı gösteriliyor. Yeni beyanname verilince tutarı güncelleyin.
+- **İndirim süresi geçen fişler sayılmıyor (mobil + web):** Bir fişin KDV'si en geç izleyen yılın sonuna kadar indirilebiliyor (2024 fişi 2026'da indirilemez). Bu fişler artık toplama katılmıyor, kaç tane olduğu ve tutarı sayfada yazıyor. Yeni fişte de kaydetmeden önce uyarı çıkıyor.
+- **Karışan isim düzeltildi:** Muhasebeciye geç gönderilen eski fişler "Ocak Devreden KDV" yerine "Ocak tarihli fişler" adıyla listeleniyor.
+- **Vergi takvimi:** Eylül 2024'ten itibaren kaldırılan Ba-Bs formları takvimden çıkarıldı.
+- **Yedek:** Fiş kayıtlarının bir kopyası her pazar veritabanında kendiliğinden saklanıyor (son 12 hafta; fotoğraflar hariç). Bu kopya aynı Supabase projesinde durduğu için, 30 gündür ZIP yedeği indirilmediyse telefon ve web hatırlatıyor.
+- **Güvenlik:** Yeni üye kaydı kapatıldı, giriş ekranındaki "Hesap Oluştur" düğmesi kaldırıldı. Bilinen yüksek ve kritik açıkları olan paketler yamalandı.
+- **Testler:** Web panelinin ana akışları her sürümden önce gerçek tarayıcıda deneniyor.
+- Kurulum: dal yayına birleşince "Veritabanı kurulumu" (010) kendiliğinden çalışır. Kurulana kadar devreden KDV ve yedek hatırlatması görünmez, gerisi eskisi gibi çalışır.
+
 ## 1.58.0 · Web 1.7.0 — `d9e0a74`
 - **Mükerrer şüphesinde fotoğraflar yan yana (mobil + web):** Aynı tarih, fiş numarası ve tutarla (ya da fiş no yoksa aynı tarih ve tutarla) kayıtlı bir fiş varsa, yeni fişin ve kayıtlı fişin fotoğrafları yan yana gösteriliyor; dokununca büyüyor. Karar sizde: aynı fişse "Aynı Fiş, Kaydetme", görsel olarak farklıysa "Farklı Fiş, Kaydet". 1.57.0'da aynı fiş numaralı fişler hiç kaydedilemiyordu; farklı iki fiş aynı numarayı taşıyorsa (ör. aynı mağazanın iki kasası) bu yanlış engelliyordu.
 - **Web → Fişler uyarısı:** Aynı tarih, fiş no ve tutarlı fişler "fotoğraflarını karşılaştırın" diye gösteriliyor.
