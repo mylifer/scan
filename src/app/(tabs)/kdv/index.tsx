@@ -9,6 +9,7 @@ import { useUserExtras } from '../../../hooks/useUserExtras';
 import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from '../../../lib/devredenKdv';
 import { HARIC_KEY, ayAraligi as ayGunleri } from '../../../lib/efaturaOzet';
 import { errorMessage } from '../../../lib/errors';
+import { isaretNotlari } from '../../../lib/fisIsareti';
 import { capitalizeTr, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';
 import { useWide } from '../../../lib/layout';
@@ -243,6 +244,7 @@ export default function KdvScreen() {
               kdv.fis.suresiGecen
                 ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`
                 : '',
+              ...isaretNotlari(kdv.fis),
               kdv.fis.adet ? 'Muhasebeciye gönderilen fişler gönderim ayından bir önceki aydan düşer; gönderilmeyenler bu ay gönderilecek varsayılır. Bu ay tarihli fişler kendi ayında kalır.' : '',
             ]
               .filter(Boolean)

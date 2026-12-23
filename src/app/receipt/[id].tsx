@@ -18,8 +18,10 @@ import { WebSwitch } from '../../components/web/Switch';
 import { confirmDestructive, showActionSheet } from '../../lib/actionSheet';
 import { showAlert } from '../../lib/alert';
 import { confirmIfDuplicate } from '../../lib/confirmDuplicate';
+import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from '../../lib/fisIsareti';
 import { formatTL, parseAmount, shortTrDate } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
+import { parseTags, tagsToInput } from '../../lib/receiptExtras';
 import { useWide } from '../../lib/layout';
 import { categoryMeta, fontFamily, useShadcnTheme, useTheme } from '../../lib/theme';
 import { shareReceipt } from '../../services/export/shareReceipt';
@@ -30,6 +32,7 @@ import {
   deleteReceipt,
   getReceipt,
   getReceiptImageUrl,
+  isaretleReceipts,
   markReceiptsSent,
   recordToData,
   updateReceipt,
@@ -39,6 +42,11 @@ import { trashReady } from '../../services/supabase/schema';
 import type { ReceiptRecord } from '../../types/receipt';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { useConfirmLeave } from '../../hooks/useConfirmLeave';
+
+const ISARETLER: { isaret: FisIsareti; aciklama: string }[] = [
+  { isaret: KDV_DISI, aciklama: 'Harcamalarda kalır, KDV hesabına katılmaz' },
+  { isaret: FAALIYET_DISI, aciklama: 'Yalnızca hatırlatma, hesabı değiştirmez' },
+];
 
 /** Kaydedilmiş bir fişi görüntüle, düzenle ya da sil. */
 export default function ReceiptDetailScreen() {
@@ -66,6 +74,26 @@ export default function ReceiptDetailScreen() {
       setRecord({ ...record, muhasebe_gonderildi_at: on ? new Date().toISOString() : null });
       haptics.success();
       showToast(on ? 'Muhasebeciye gönderildi olarak işaretlendi' : 'Gönderildi işareti kaldırıldı', 'info');
+    } catch (e) {
+      haptics.error();
+      showAlert('İşaretlenemedi', errorMessage(e));
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  /** Faaliyet dışı / KDV'ye dahil değil işareti: hemen kaydedilir, formdaki etiketlere de yansır (Kaydet geri almasın) */
+  async function toggleIsaret(isaret: FisIsareti, on: boolean) {
+    if (!record) return;
+    setMarking(true);
+    try {
+      await isaretleReceipts([record.id], isaret, on);
+      setRecord({ ...record, etiketler: isaretle(record.etiketler, isaret, on) });
+      const yansit = (v: ReceiptFormValues | null) => (v ? { ...v, etiketler: tagsToInput(isaretle(parseTags(v.etiketler), isaret, on)) } : v);
+      setInitial(yansit);
+      setValues(yansit);
+      haptics.success();
+      showToast(on ? `İşaretlendi: ${ISARET_ETIKETLERI[isaret]}` : 'İşaret kaldırıldı', 'info');
     } catch (e) {
       haptics.error();
       showAlert('İşaretlenemedi', errorMessage(e));
@@ -326,6 +354,20 @@ export default function ReceiptDetailScreen() {
                         accessibilityLabel="Muhasebeciye gönderildi"
                       />
                     </View>
+                    {ISARETLER.map(({ isaret, aciklama }) => (
+                      <View key={isaret} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+                        <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
+                          <Text style={{ fontFamily, fontSize: 13, fontWeight: '600', color: st.cardForeground }}>{ISARET_ETIKETLERI[isaret]}</Text>
+                          <Text style={{ fontFamily, fontSize: 12, color: st.mutedForeground }}>{aciklama}</Text>
+                        </View>
+                        <WebSwitch
+                          checked={isaretli(record, isaret)}
+                          onCheckedChange={(on) => void toggleIsaret(isaret, on)}
+                          disabled={marking}
+                          accessibilityLabel={ISARET_ETIKETLERI[isaret]}
+                        />
+                      </View>
+                    ))}
                   </CardContent>
                 </Card>
               </View>
@@ -374,6 +416,23 @@ export default function ReceiptDetailScreen() {
               )
             }
           />
+        </ListSection>
+        <ListSection footer={'"KDV\'ye dahil değil" fiş harcamalarda kalır, KDV hesabına katılmaz. "Faaliyet dışı" yalnızca hatırlatmadır, hesabı değiştirmez.'}>
+          {ISARETLER.map(({ isaret }) => (
+            <ListRow
+              key={isaret}
+              title={ISARET_ETIKETLERI[isaret]}
+              icon={isaret === KDV_DISI ? { sf: 'minus.circle.fill', ion: 'remove-circle', color: theme.red } : { sf: 'flag.fill', ion: 'flag', color: theme.orange }}
+              accessory={
+                <Switch
+                  value={isaretli(record, isaret)}
+                  onValueChange={(on) => void toggleIsaret(isaret, on)}
+                  disabled={marking}
+                  accessibilityLabel={ISARET_ETIKETLERI[isaret]}
+                />
+              }
+            />
+          ))}
         </ListSection>
         <ListSection>
           <ListRow

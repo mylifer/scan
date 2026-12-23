@@ -12,6 +12,8 @@ type Compare = ReturnType<typeof compareWithPreviousMonth>;
 interface Props {
   total: number;
   kdv: number;
+  /** "KDV'ye dahil değil" işaretli fişlerin KDV'si: alacaktan düşülür, KDV hariç tutarı değiştirmez */
+  kdvDisi?: number;
   count: number;
   compare: Compare;
   /** Aylık görünümde bütçe (yoksa null) */
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** Dönemin toplam gideri, fiş sayısı, geçen ayla karşılaştırma, KDV alacağı ve KDV hariç tutar. */
-export function SummaryCard({ total, kdv, count, compare, budget, onBudgetPress }: Props) {
+export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, onBudgetPress }: Props) {
   const theme = useTheme();
   const st = useShadcnTheme();
   const wide = useWide();
@@ -63,7 +65,7 @@ export function SummaryCard({ total, kdv, count, compare, budget, onBudgetPress 
           <View style={[styles.statBoxWide, { backgroundColor: st.muted, borderColor: st.border }]}>
             <Text style={[styles.statLabelWide, { color: st.mutedForeground }]}>KDV ALACAĞI</Text>
             <Text style={[styles.statValueWide, tabular, { color: theme.green }]} numberOfLines={1}>
-              {formatTL(kdv)}
+              {formatTL(kdv - kdvDisi)}
             </Text>
           </View>
           <View style={[styles.statBoxWide, { backgroundColor: st.muted, borderColor: st.border }]}>
@@ -95,7 +97,7 @@ export function SummaryCard({ total, kdv, count, compare, budget, onBudgetPress 
       {budget ? <BudgetBar spent={total} budget={budget} theme={theme} onPress={onBudgetPress} /> : null}
       <View style={[styles.hr, { backgroundColor: theme.separator }]} />
       <View style={styles.stats}>
-        <Stat label="KDV Alacağı" value={formatTL(kdv)} color={theme.green} theme={theme} />
+        <Stat label="KDV Alacağı" value={formatTL(kdv - kdvDisi)} color={theme.green} theme={theme} />
         <View style={[styles.vr, { backgroundColor: theme.separator }]} />
         <Stat label="KDV Hariç" value={formatTL(total - kdv)} color={theme.label} theme={theme} />
       </View>

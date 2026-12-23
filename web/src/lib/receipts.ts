@@ -1,6 +1,7 @@
 import { receiptImageName, round2, trDateToIso } from "@shared/lib/format";
 import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from "@shared/lib/kdvAy";
 import { setCustomCategories } from "@shared/lib/categories";
+import { type FisIsareti, isaretGruplari } from "@shared/lib/fisIsareti";
 import { duplicateLevel } from "@shared/lib/receiptExtras";
 import { chunks, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from "@shared/services/supabase/receiptRows";
 import type { ReceiptData, ReceiptRecord } from "@shared/types/receipt";
@@ -213,6 +214,29 @@ export async function markReceiptsSent(ids: string[], sent: boolean): Promise<nu
     const { data, error } = await query.select("id");
     if (error) throw new Error(`İşaretlenemedi: ${error.message}`);
     changed += data?.length ?? 0;
+  }
+  return changed;
+}
+
+/**
+ * Fişlere "Faaliyet dışı" / "KDV'ye dahil değil" işaretini koyar ya da kaldırır (bkz. @shared/lib/fisIsareti).
+ * Etiketler önce veritabanından okunur: ekrandaki liste eskiyse sonradan eklenen etiketler silinmesin.
+ * @returns değişen fiş sayısı
+ */
+export async function isaretleReceipts(ids: string[], isaret: FisIsareti, acik: boolean): Promise<number> {
+  const rows: { id: string; etiketler: string[] }[] = [];
+  for (const part of chunks(ids)) {
+    const { data, error } = await supabase.from(TABLE).select("id,etiketler").in("id", part);
+    if (error) throw new Error(`İşaretlenemedi: ${error.message}`);
+    for (const r of data ?? []) rows.push({ id: String(r.id), etiketler: Array.isArray(r.etiketler) ? r.etiketler.map(String) : [] });
+  }
+  let changed = 0;
+  for (const g of isaretGruplari(rows, isaret, acik)) {
+    for (const part of chunks(g.ids)) {
+      const { data, error } = await supabase.from(TABLE).update({ etiketler: g.etiketler }).in("id", part).select("id");
+      if (error) throw new Error(`İşaretlenemedi: ${error.message}`);
+      changed += data?.length ?? 0;
+    }
   }
   return changed;
 }

@@ -1,3 +1,4 @@
+import { isaretli, KDV_DISI, kdvDisiToplam } from '../../lib/fisIsareti';
 import { formatTL, round2 } from '../../lib/format';
 import { imageSize } from '../../lib/imageSize';
 import { buildXlsx, cellRef, colWidthPx, EMU_PER_PT, EMU_PER_PX, type Row, type SheetImage, type SheetLink, type SheetSpec, XlsxWriter } from '../../lib/xlsx';
@@ -151,6 +152,8 @@ export function receiptsSheets(summary: WorkbookInput, periodLabel: string, phot
   const photoPages = withPhotos ? photoSheets(fisler, photos!, fislerSheet) : [];
 
   const total = summary.toplamGider || 1;
+  const kdvDisi = fisler.filter((r) => isaretli(r, KDV_DISI));
+  const kdvDisiKdv = kdvDisiToplam(kdvDisi);
   const ozet: Row[] = [
     [{ v: `Gider Özeti — ${periodLabel}`, s: 'title' }],
     [{ v: `Oluşturulma: ${new Date().toLocaleDateString('tr-TR')}`, s: 'muted' }],
@@ -159,7 +162,8 @@ export function receiptsSheets(summary: WorkbookInput, periodLabel: string, phot
     ['Fiş sayısı', fisler.length],
     ['Toplam gider', { v: summary.toplamGider, s: 'money' }],
     ['KDV hariç tutar', { v: round2(summary.toplamGider - summary.toplamKdv), s: 'money' }],
-    [{ v: 'KDV alacağı', s: 'totalLabel' }, { v: summary.toplamKdv, s: 'totalMoney' }],
+    ...(kdvDisi.length ? [[`KDV'ye dahil değil (${kdvDisi.length} fiş)`, { v: -kdvDisiKdv, s: 'money' as const }] as Row] : []),
+    [{ v: 'KDV alacağı', s: 'totalLabel' }, { v: round2(summary.toplamKdv - kdvDisiKdv), s: 'totalMoney' }],
     [],
     [{ v: 'KDV Dağılımı', s: 'header' }, { v: '', s: 'header' }],
     ['%1', { v: summary.kdv1, s: 'money' }],

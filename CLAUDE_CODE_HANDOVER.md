@@ -1,6 +1,6 @@
 # SCAN PROJESİ — CLAUDE CODE DEVİR VE GELİŞTİRME YÖNERGESİ (HANDOVER)
 **Tarih:** 13 Kasım 2026 (ilk sürüm: 1 Kasım 2026)  
-**Güncel Sürüm:** 1.59.0 · Web 1.8.0  
+**Güncel Sürüm:** 1.60.0 · Web 1.9.0  
 **Ana (yayın) dalı:** `claude/pos-receipt-scanner-app-tk3b0z` — Claude Code oturumları kendi dallarında çalışır ve PR ile buraya birleştirir  
 **Canlı Web Yayını:** https://mylifer.github.io/scan/  
 
@@ -69,7 +69,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.53.2 · Web 1.0.27 (`c008823`):** KDV sayfaları kalıcı e-Fatura önbelleğiyle aşamalı açılıyor: önce fişler + kayıtlı sonuç (anında), güncel QNB arka planda.
 
 
-### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.59.0 · Web 1.8.0)
+### Faz 4: HeroUI v3, Yerel Görünüm ve Doğruluk Düzeltmeleri (Web 1.1.0 – 1.60.0 · Web 1.9.0)
 - **Web 1.1.0 (`953a831`):** Tüm web bileşenleri shadcn/ui'dan HeroUI v3'e taşındı; shadcn, Radix ve sonner kaldırıldı.
 - **Web 1.1.1 (`b07f633`):** HeroUI bileşenlerine verilen özel stiller (cam efekti, tablo başlık arka planı, buton gradyanları, `%2` satır çizgileri) kaldırıldı; bileşenler heroui.com'daki görünümüyle kullanılıyor.
 - **Web 1.2.x (`2e51bac`, `474d760`, `4f41a90`):** Yüzen kenar çubuğu (⌘K arama, ⌘B daraltma), kart/pencere içindeki alanlar `variant="secondary"`, vergi takvimi yeniden düzeni, tam ekran PDF önizleme.
@@ -85,6 +85,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.57.1:** Toplu taramada bağlantı hataları (`isNetworkError`, iOS/Supabase mesajları dahil) 3 ve 8 sn arayla yeniden denenir (`withRetry(..., shouldRetry)`), kota/okuma hatası denenmez; kuyruk çalışmıyorken `processing` kalan taslak ekranda `failed` sayılır.
 - **1.58.0 · Web 1.7.0:** Mükerrer şüphesinde iki fişin fotoğrafı yan yana; kesin mükerrer de kullanıcı "Farklı Fiş, Kaydet" derse kaydedilir.
 - **1.59.0 · Web 1.8.0:** Beyannameden devreden KDV (`src/lib/devredenKdv.ts`, 010 `user_extras`); KDV indirim süresi sınırı; geç gönderilen fişlerin etiketi "Ocak tarihli fişler"; Ba-Bs takvimden kaldırıldı; haftalık veritabanı kopyası (`yedek.anlik`) ve 30 günlük yedek hatırlatması; yeni üye kaydı kapalı; web paneli için tarayıcı testleri (`e2e/web.cjs`).
+- **1.60.0 · Web 1.9.0:** Fiş işaretleri (`src/lib/fisIsareti.ts`): "Faaliyet dışı" yalnız hatırlatma, "KDV'ye dahil değil" KDV hesabı dışında. Ayrı sütun yok; `etiketler` içindeki iki özel etiket (yedek, çöp kutusu ve arama kendiliğinden çalışır). Mobil testler parçalı çalışabilir: `E2E_PARCA=1/4 node e2e/run.cjs`.
 
 ---
 
@@ -96,7 +97,7 @@ scan/
 │   ├── app/                     # Expo Router dosya tabanlı rotaları
 │   ├── components/              # Mobil bileşenler
 │   ├── lib/                     # Ortak saf TypeScript yardımcıları ve algoritmaları
-│   └── __tests__/               # Kök testleri (Node native test runner, 289 test)
+│   └── __tests__/               # Kök testleri (Node native test runner, 298 test)
 ├── web/                         # YENİ Next.js 16 Masaüstü Web Uygulaması
 │   ├── src/
 │   │   ├── app/                 # Next.js 16 App Router
@@ -191,7 +192,7 @@ GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm
 Herhangi bir görevi tamamlamadan önce kök ve web dizinlerinde kalite kapılarını çalıştırınız:
 
 ```bash
-# 1. Kök testleri (Mobil & ortak kodlar - 289 test):
+# 1. Kök testleri (Mobil & ortak kodlar - 298 test):
 npm test -- --run
 npx expo lint
 npx tsc --noEmit

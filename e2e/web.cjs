@@ -134,6 +134,32 @@ test('KDV: eski fişler ayının adıyla, indirim süresi geçenler toplam dış
   await close();
 });
 
+test('fiş işareti: toplu "KDV\'ye dahil değil" konur, süzülür, KDV hesabından çıkar', async (b) => {
+  const receipts = [
+    receipt('giyim', 'GİYİM MAĞAZASI', isoDate(-1, 5), 1200, { kdv_yuzde20: 200, toplam_kdv: 200, etiketler: ['faaliyet dışı'] }),
+    receipt('yemek', 'YEMEK A.Ş.', isoDate(-1, 6), 600, { kdv_yuzde20: 100, toplam_kdv: 100 }),
+  ];
+  const { page, backend, errors, close } = await open(b, { receipts, or: (r) => r, efatura: () => ({ body: { faturalar: [] } }) });
+  await gorunur(page, 'YEMEK A.Ş.');
+  await page.getByRole('button', { name: 'İşaret', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /Faaliyet dışı/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByText('YEMEK A.Ş.').first().waitFor({ state: 'hidden' });
+  await page.getByRole('checkbox', { name: 'GİYİM MAĞAZASI seç' }).click({ force: true });
+  await page.getByRole('button', { name: 'Faaliyet / KDV işareti' }).click();
+  await page.getByRole('menuitem', { name: /^KDV'ye dahil değil/ }).click();
+  await page.waitForTimeout(800);
+  assert.deepEqual(backend.db.receipts.find((r) => r.id === 'giyim').etiketler, ['KDV dışı', 'faaliyet dışı'], 'önceki etiket korunmalı');
+  assert.ok(!backend.db.receipts.find((r) => r.id === 'yemek').etiketler?.length, 'öbür fişe dokunulmamalı');
+  await page.goto(`${APP}kdv/`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Önceki ay' }).click();
+  await page.getByText(/işaretli 1 fişin KDV'si/).waitFor();
+  const text = await govde(page);
+  assert.ok(text.includes('₺200,00) sayılmadı') && text.includes('₺100,00'), text);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('yedek hatırlatması: yedek inince kaybolur', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: fisler(), extras: [] });
   await gorunur(page, 'Yedek alma zamanı');

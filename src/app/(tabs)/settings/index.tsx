@@ -12,6 +12,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useUserExtras } from '../../../hooks/useUserExtras';
 import { confirmDestructive, showActionSheet } from '../../../lib/actionSheet';
 import { showAlert } from '../../../lib/alert';
+import { kdvDisiToplam } from '../../../lib/fisIsareti';
 import { errorMessage } from '../../../lib/errors';
 import { formatBytes, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';
@@ -80,7 +81,7 @@ export default function SettingsScreen() {
     try {
       if (on) {
         const s = await getSummary(monthRange(0));
-        if (!(await enableMonthlySummary({ total: s.toplamGider, kdv: s.toplamKdv, count: s.fisSayisi }))) {
+        if (!(await enableMonthlySummary({ total: s.toplamGider, kdv: s.toplamKdv - kdvDisiToplam(s.fisler), count: s.fisSayisi }))) {
           setMonthly(false);
           showAlert('Bildirim izni gerekli', `Aylık özet için iPhone Ayarlar → Bildirimler → ${HOST_APP_NAME} bölümünden izin verin.`);
           return;
