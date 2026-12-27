@@ -80,7 +80,8 @@
             "backgroundColor": "#1C172F"
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "baseUrl": "/scan"

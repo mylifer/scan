@@ -24,19 +24,16 @@ export const ACILIS_RENK = {
 } as const;
 
 function oran(t: number, a: number, b: number): number {
-  'worklet';
   return Math.min(1, Math.max(0, (t - a) / (b - a)));
 }
 
 function yumusak(t: number, a: number, b: number): number {
-  'worklet';
   const x = oran(t, a, b);
   return x * x * x * (x * (6 * x - 15) + 10);
 }
 
 /** Sönümlü yay: 0'dan 1'e, hafifçe aşıp oturur */
 function yay(t: number, hiz: number, sonum: number): number {
-  'worklet';
   if (t <= 0) return 0;
   const w = 2 * Math.PI * hiz;
   const d = w * Math.sqrt(1 - sonum * sonum);
@@ -45,7 +42,6 @@ function yay(t: number, hiz: number, sonum: number): number {
 
 /** t saniyesindeki kare. duragan: "Hareketi Azalt" açıkken simge yerinde durur, yalnızca belirir ve kaybolur. */
 export function acilisKaresi(t: number, duragan: boolean) {
-  'worklet';
   const beliris = duragan ? 1 : yay(t, 2.6, 0.6);
   const ayrilma = duragan ? 1 : yay(t - 0.34, 1.8, 0.68);
   const uzama = duragan ? 1 : yumusak(t, 0.42, 0.84);
@@ -64,4 +60,11 @@ export function acilisKaresi(t: number, duragan: boolean) {
     cizgiKalinligi: uzama > 0.03 ? Math.min(1, 0.4 + uzama) : 0,
     noktaBoyu: (0.8 + 0.2 * ac) * Math.max(0, beliris),
   };
+}
+
+/** Canlandırmanın bütün kareleri (saniyede 60'tan sık): Animated.interpolate için */
+export function acilisCizelgesi(duragan: boolean) {
+  const adet = 100;
+  const zaman = Array.from({ length: adet + 1 }, (_, i) => (ACILIS.bitis * i) / adet);
+  return { zaman, kare: zaman.map((t) => acilisKaresi(t, duragan)) };
 }
