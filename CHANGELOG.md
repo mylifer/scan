@@ -16,6 +16,10 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.66.1 — `2a247b3`
+- **Düzeltme (iPhone):** 1.66.0'ın TestFlight sürümü (derleme 9) açılır açılmaz kapanıyordu. Uygulamanın hazır parçalarından biri, telefonun çekirdek parçasında olmayan bir şeyi arıyordu; hepsi birbirine uyan sürümlere getirildi ve yeniden bozulmasını önleyen bir test eklendi.
+- Kurulum: yeni bir TestFlight sürümü gerekir ("iPhone uygulaması" → `action: build`).
+
 ## 1.66.0 · Web 1.15.0 — `e5d01d1`
 - **Yeni simge (mobil + web):** Mor zeminde beyaz yüzde işareti ve turuncu nokta. iPhone'un karanlık ve tek renkli ikon görünümleri için ayrı halleri var. Web panelinde giriş sayfası, menü ve tarayıcı sekmesi de yeni simgeyi kullanır.
 - **Açılış canlandırması (mobil):** Uygulama baştan açılırken noktadan yüzde işareti doğar (1,4 sn). Arka plandan dönüşte oynamaz; "Hareketi Azalt" açıkken simge kıpırdamaz.
