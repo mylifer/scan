@@ -90,6 +90,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.63.0 · Web 1.12.0:** Ortak giderler (fiş + gelen e-Fatura), tahmini kâr, ay kapanışı, muhasebeciye tek akışta gönderme, kısa ana sayfa + Raporlar (mobil), çoklu fiş yükleme ve ⌘K arama (web), ürünlerde arama, sunucuda planlı tarama ve bildirim (012). Kurallar: bölüm C.6–C.8.
 - **1.64.0 · Web 1.13.0:** Gönderim günü seçilebilir ve sonradan düzeltilebilir (`gonderimAni`, `gonderimGunuHatasi` · `src/lib/gonderim.ts`; `SentDateHost` mobil, `SentDateDialog` web). KDV dönemi seçilen güne göre belirlenir.
 - **1.65.0 · Web 1.14.0:** İade fişi (eksi tutar) ve fişin kişisel kısmı (`receipts.kisisel`, 013); tek eşleştirme kuralı (`src/lib/eslestirme.ts`), tutar/KDV uyuşmazlığı sorusu (`fisTutarlilik.ts`), KDV'nin kesin olmadığı durumlarda uyarı (`kdvUyarilari`), webde gönderilmiş fişi düzeltince yeniden gönderim sorusu. Hesaplar `hesapCekirdegi.test.ts` içinde bağımsız ikinci hesapla karşılaştırılır.
+- **1.66.0 · Web 1.15.0:** Yeni simge "Yüzde" (`assets/icon.svg` → `scripts/render-icons.cjs`; web işareti `web/src/components/app-icon.tsx`) ve açılış canlandırması (`src/lib/acilis.ts`, `src/components/AcilisOrtusu.tsx`; kilit penceresinde de durur). Duran açılış rengi `app.json` → `expo-splash-screen` ile `ACILIS_RENK.duz` aynı kalmalı; saydam `splash-icon.png` silinirse duran ekran beyaz olur.
 
 ---
 

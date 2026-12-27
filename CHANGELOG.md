@@ -16,6 +16,11 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.66.0 · Web 1.15.0 — `e5d01d1`
+- **Yeni simge (mobil + web):** Mor zeminde beyaz yüzde işareti ve turuncu nokta. iPhone'un karanlık ve tek renkli ikon görünümleri için ayrı halleri var. Web panelinde giriş sayfası, menü ve tarayıcı sekmesi de yeni simgeyi kullanır.
+- **Açılış canlandırması (mobil):** Uygulama baştan açılırken noktadan yüzde işareti doğar (1,4 sn). Arka plandan dönüşte oynamaz; "Hareketi Azalt" açıkken simge kıpırdamaz.
+- Kurulum: ana ekrandaki simge ve mor açılış zemini yalnızca yeni bir TestFlight sürümüyle gelir ("iPhone uygulaması" → `action: build`); canlandırma güncellemeyle de gelir.
+
 ## 1.65.0 · Web 1.14.0 — `a5947b5`
 - **İade fişi (mobil + web):** Mağazaya geri verdiğiniz ürünün fişini "İade fişi" olarak kaydedebilirsiniz; giderden ve düşülecek KDV'den çıkar.
 - **Bir kısmı kişisel fiş (mobil + web):** Fişteki kişisel ürünleri işaretleyin ya da tutarını yazın; o kısmın KDV'si düşülmez, tahmini kârda gider sayılmaz. Toplam harcamada kalır.
