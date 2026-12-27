@@ -90,11 +90,11 @@ begin
   end if;
 end $$;
 
--- 10 dakikada bir bakılır; zamanı gelmiş (ya da yarıda kalmış) taslak yoksa fonksiyon hiç çağrılmaz.
+-- 5 dakikada bir bakılır (bir çağrı en çok ~130 sn sürer); zamanı gelmiş (ya da yarıda kalmış) taslak yoksa fonksiyon hiç çağrılmaz.
 -- Kimlik doğrulaması 009 kurulumundaki gizli anahtarla (kalem_cron_dogrula)
 select cron.schedule(
   'planli-tarama',
-  '*/10 * * * *',
+  '*/5 * * * *',
   $cron$
   select net.http_post(
     url := 'https://fzhagwcysltvpcgdfrnl.supabase.co/functions/v1/planli-tarama',

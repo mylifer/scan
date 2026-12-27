@@ -87,6 +87,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.59.0 · Web 1.8.0:** Beyannameden devreden KDV (`src/lib/devredenKdv.ts`, 010 `user_extras`); KDV indirim süresi sınırı; geç gönderilen fişlerin etiketi "Ocak tarihli fişler"; Ba-Bs takvimden kaldırıldı; haftalık veritabanı kopyası (`yedek.anlik`) ve 30 günlük yedek hatırlatması; yeni üye kaydı kapalı; web paneli için tarayıcı testleri (`e2e/web.cjs`).
 - **1.60.0 · Web 1.9.0:** Fiş işaretleri (`src/lib/fisIsareti.ts`): "Faaliyet dışı" yalnız hatırlatma, "KDV'ye dahil değil" KDV hesabı dışında. Ayrı sütun yok; `etiketler` içindeki iki özel etiket (yedek, çöp kutusu ve arama kendiliğinden çalışır). Mobil testler parçalı çalışabilir: `E2E_PARCA=1/4 node e2e/run.cjs`.
 - **1.61.0 · Web 1.10.0:** Otomatik faaliyet kontrolü (011): kullanıcı faaliyetini Ayarlar'a yazar; okunan fişler, fiş kalemleri ve gelen e-Faturalar kendiliğinden "faaliyet dışı" / "kısmen faaliyet dışı" işaretlenir (ayrıntı: bölüm C, Fiş kalemleri).
+- **1.63.0 · Web 1.12.0:** Ortak giderler (fiş + gelen e-Fatura), tahmini kâr, ay kapanışı, muhasebeciye tek akışta gönderme, kısa ana sayfa + Raporlar (mobil), çoklu fiş yükleme ve ⌘K arama (web), ürünlerde arama, sunucuda planlı tarama ve bildirim (012). Kurallar: bölüm C.6–C.8.
 
 ---
 
@@ -183,6 +184,9 @@ Claude Code olarak projede çalışırken aşağıdaki kurallara **mutlaka** uyu
    end $$;
    ```
 5. **Üyelik:** Supabase'de yeni kayıt kapalı (`disable_signup`); uygulamada "Hesap Oluştur" yoktur.
+6. **Giderler (012, `src/lib/giderler.ts`):** "Toplam Gider", bütçe, kategoriler ve tahmini kâr fişler + gelen e-Faturalardır; aynı alışverişin fişi ve e-Faturası bir kez sayılır. "Tüm Zamanlar" ve web Fişler sayfası yalnızca fiştir ("Fiş Toplamı"). Kategori satıcıya göre `efatura_kategorileri` tablosunda durur (faturalar saklanmaz). Eksik ay varsa toplam yanında not gösterilir. Arka plandaki QNB sorguları yalnız `donemGetirArkaPlan` (mobil) / `fetchDonemArkaPlan` (web) ile yapılır: ilk başarıya kadar sırayla gider ve giriş hatasında durur (QNB hesabı kilitlenmesin). Olağan dışı fatura hariç listesi `user_extras`'tadır; telefon ve web aynı KDV'yi gösterir.
+7. **Planlı tarama (012, `supabase/functions/planli-tarama`):** Planlarken okuma isteği (`okumaIstegi`) taslağın `istek` sütununa yazılır. pg_cron 5 dakikada bir, zamanı gelmiş taslak varsa fonksiyonu çağırır (`x-kalem-cron`). Sunucu metni `ham`'a yazar; uygulama ya da web ilk açılışta `parseReceiptJson` ile çözümler (ikinci bir çözümleyici yazmayın). Kota/yoğunlukta 1 saat ertelenir, kalıcı hatada 3 deneme. Uygulama, sunucuya planlanan taslağı ancak 30 dakika gecikirse `claimDrafts` ile devralır. Bildirim Expo push ile gider (`bildirim_cihazlari`); telefon kaydedilemezse yerel hatırlatma kurulur (`draftPush.ts`). Kendi iOS derlemesinde push için Apple bildirim anahtarı gerekir; `app.json`'a expo-notifications eklentisi eklenmemiştir. 012 yoksa planlı taslak eskisi gibi uygulama açılınca okunur.
+8. **Web adres süzgeçleri:** Fişler, e-Faturalar, Firmalar, Giderler ve Yeni Fiş süzgecini adresten alır (`components/layout/adresli.tsx`); ⌘K penceresi (`command-palette.tsx`) bu adreslere gider.
 
 ### D. Yeni Sürüm Koruması (Chunk 404)
 GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm uyumsuzluğu koruması çalışmaz. Yerine şunlar kullanılır, kaldırılmamalıdır:
@@ -194,7 +198,7 @@ GitHub Pages özel header göndermediği için Next.js'in `deploymentId` sürüm
 Herhangi bir görevi tamamlamadan önce kök ve web dizinlerinde kalite kapılarını çalıştırınız:
 
 ```bash
-# 1. Kök testleri (Mobil & ortak kodlar - 298 test):
+# 1. Kök testleri (Mobil & ortak kodlar - 360 test):
 npm test -- --run
 npx expo lint
 npx tsc --noEmit

@@ -147,4 +147,10 @@ export interface ReceiptDraft {
   scheduled_for: string | null;
   result: ReceiptData | null;
   error: string | null;
+  /** Planlanan saatte sunucu okuyacak (012 kurulumu); null/yok: uygulama açılınca okunur */
+  sunucuda?: string | null;
+  /** Sunucunun okuduğu, uygulamanın henüz çözümlemediği metin */
+  ham?: string | null;
+  /** Sunucunun okumaya başladığı an */
+  islem_at?: string | null;
 }

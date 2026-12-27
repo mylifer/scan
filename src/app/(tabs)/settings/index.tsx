@@ -23,6 +23,7 @@ import { useMonthlyBudget } from '../../../lib/budget';
 import { showToast } from '../../../lib/toast';
 import { yedekGerekli, yedekMetni } from '../../../lib/userExtras';
 import { markBackupDone } from '../../../services/supabase/extrasRepository';
+import { bildirimCihaziniSil } from '../../../services/reminders/draftPush';
 import { disableReminder, enableReminder, isReminderEnabled, remindersSupported } from '../../../services/reminders/taxReminders';
 import { disableMonthlySummary, enableMonthlySummary, isMonthlySummaryEnabled } from '../../../services/reminders/monthlySummary';
 import { applyRestore, createBackup, previewRestore } from '../../../services/backup/backup';
@@ -265,6 +266,7 @@ export default function SettingsScreen() {
                     size="sm"
                     onPress={() => confirmDestructive('Çıkış Yap', 'Fişleriniz hesabınızda saklanmaya devam eder.', 'Çıkış Yap', async () => {
                       await clearCache();
+                      await bildirimCihaziniSil();
                       await supabase.auth.signOut();
                     })}>
                     Çıkış Yap
@@ -631,6 +633,7 @@ export default function SettingsScreen() {
               tone="destructive"
               onPress={() => confirmDestructive('Çıkış Yap', 'Fişleriniz hesabınızda saklanmaya devam eder.', 'Çıkış Yap', async () => {
                 await clearCache();
+                await bildirimCihaziniSil();
                 await supabase.auth.signOut();
               })}
             />

@@ -11,12 +11,12 @@ import {
   subscribeDraftStatus,
   subscribeProcessor,
 } from '../services/drafts/draftProcessor';
-import { DraftsNotSetUpError, listDrafts } from '../services/supabase/draftsRepository';
+import { claimDrafts, DraftsNotSetUpError, listDrafts } from '../services/supabase/draftsRepository';
 import type { ReceiptDraft } from '../types/receipt';
 
 /**
  * Taslak listesini ve tarama kuyruğunun durumunu verir.
- * Ekran açıldığında zamanı gelmiş planlı taslakları otomatik taratır.
+ * Ekran açıldığında, zamanı gelmiş ama sunucunun okumadığı planlı taslakları otomatik taratır.
  */
 export function useDrafts() {
   const [drafts, setDrafts] = useState<ReceiptDraft[]>([]);
@@ -87,7 +87,14 @@ export function useDrafts() {
     useCallback(() => {
       refresh().then((list) => {
         const due = list.filter((d) => isDue(d));
-        if (due.length && !getProcessorState().running) run(due);
+        if (!due.length || getProcessorState().running) return;
+        claimDrafts(due).then(
+          async (alinan) => {
+            if (alinan.length) await run(alinan);
+            else await refresh();
+          },
+          () => {}, // sonraki açılışta yeniden denenir
+        );
       });
     }, [refresh, run]),
   );

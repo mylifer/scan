@@ -1,5 +1,6 @@
 import type { ReceiptData, ReceiptDraft } from "@shared/types/receipt";
-import { RECEIPT_IMAGES_BUCKET } from "@/lib/receipts";
+import { parseReceiptJson } from "@shared/services/vision/parseReceiptJson";
+import { applyLearnedCategory, RECEIPT_IMAGES_BUCKET } from "@/lib/receipts";
 import { supabase } from "@/lib/supabase";
 
 /** Telefonun çoklu taramasında bekleyen fişler (receipt_drafts); webden de kontrol edilip kaydedilebilir */
@@ -15,7 +16,18 @@ export async function taslakSayisi(): Promise<number | null> {
 
 export async function alinabilirTaslaklar(): Promise<ReceiptDraft[]> {
   const { data, error } = await supabase.from(TABLE).select("*").in("status", ALINABILIR).order("created_at", { ascending: true });
-  return error ? [] : ((data ?? []) as ReceiptDraft[]);
+  if (error) return [];
+  // Sunucunun planlı taramada okuduğu, telefonun henüz açmadığı sonuçlar burada çözümlenir
+  return Promise.all(
+    ((data ?? []) as ReceiptDraft[]).map(async (d) => {
+      if (d.result || !d.ham) return d;
+      try {
+        return { ...d, result: await applyLearnedCategory(parseReceiptJson(d.ham)) };
+      } catch {
+        return d;
+      }
+    }),
+  );
 }
 
 export async function taslakDosyasi(d: Pick<ReceiptDraft, "image_path">): Promise<File> {

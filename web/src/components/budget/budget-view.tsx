@@ -208,7 +208,7 @@ export function BudgetView() {
                   <Table.Cell className="text-right tabular-nums">{item.adet}</Table.Cell>
                   <Table.Cell className="text-right font-semibold whitespace-nowrap tabular-nums">{formatTL(item.toplam)}</Table.Cell>
                   <Table.Cell>
-                    <ProgressBar aria-label={`${categoryLabel(item.kategori)} payı`} size="sm" value={item.percent}>
+                    <ProgressBar aria-label={`${categoryLabel(item.kategori)} payı`} size="sm" value={item.percent} valueLabel={`%${Math.round(item.percent)}`}>
                       <ProgressBar.Output />
                       <ProgressBar.Track>
                         <ProgressBar.Fill />

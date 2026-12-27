@@ -1,6 +1,9 @@
 import type { ReceiptData, ReceiptDraft } from '../../types/receipt';
+import { parseReceiptJson } from '../vision/parseReceiptJson';
+import { okumaIstegi } from '../vision/receiptPrompt';
 import { supabase } from './client';
-import { currentUserId, RECEIPT_IMAGES_BUCKET, uniqueName, uploadImage } from './receiptsRepository';
+import { getFaaliyet } from './extrasRepository';
+import { applyLearnedCategory, currentUserId, RECEIPT_IMAGES_BUCKET, uniqueName, uploadImage } from './receiptsRepository';
 import { downloadToLocal } from './storageFiles';
 
 const TABLE = 'receipt_drafts';
@@ -20,10 +23,33 @@ function check(error: { code?: string; message: string } | null) {
   throw new Error(error.message);
 }
 
+/** 42703/PGRST204: planlı taramanın sütunları yok (012 kurulumu yapılmamış) */
+const sutunYok = (e: { code?: string } | null) => e?.code === '42703' || e?.code === 'PGRST204';
+
+/** Uzun okuma isteği (istek) listeyle inmez; yalnızca var olup olmadığı alınır */
+const SUTUNLAR = 'id,created_at,image_path,status,scheduled_for,result,error,ham,islem_at,sunucuda:istek->>user';
+
 export async function listDrafts(): Promise<ReceiptDraft[]> {
-  const { data, error } = await supabase.from(TABLE).select('*').order('created_at', { ascending: true });
+  const sec = (sutunlar: string) => supabase.from(TABLE).select(sutunlar).order('created_at', { ascending: true });
+  let { data, error } = await sec(SUTUNLAR);
+  if (sutunYok(error)) ({ data, error } = await sec('*'));
   check(error);
-  return (data ?? []) as ReceiptDraft[];
+  return Promise.all(((data ?? []) as unknown as ReceiptDraft[]).map(sunucuSonucunuCoz));
+}
+
+/** Sunucunun planlı taramada okuduğu metin, telefondaki okumayla aynı biçimde çözümlenip taslağa yazılır */
+async function sunucuSonucunuCoz(d: ReceiptDraft): Promise<ReceiptDraft> {
+  if (d.status !== 'ready' || d.result || !d.ham) return d;
+  let patch: Pick<ReceiptDraft, 'status' | 'result' | 'error'>;
+  try {
+    const { data } = await applyLearnedCategory(parseReceiptJson(d.ham));
+    patch = { status: 'ready', result: data, error: null };
+  } catch {
+    patch = { status: 'failed', result: null, error: 'Okunan bilgiler anlaşılamadı; fişi yeniden taratın.' };
+  }
+  // Yazılamazsa sonraki açılışta yeniden çözümlenir
+  await supabase.from(TABLE).update({ ...patch, ham: null }).eq('id', d.id);
+  return { ...d, ...patch, ham: null };
 }
 
 /** Hazırlanmış (küçültülmüş) yerel görseli yükler ve taslak kaydı oluşturur. */
@@ -46,13 +72,44 @@ export async function updateDraft(
   check(error);
 }
 
-export async function scheduleDrafts(ids: string[], at: Date | null): Promise<void> {
-  if (!ids.length) return;
-  const { error } = await supabase
+/**
+ * Taslakları planlar (at: null → planı iptal eder).
+ * @returns true: o saatte sunucu okuyacak (uygulamayı açmak gerekmez); false: 012 kurulumu yok, uygulama açılınca okunur
+ */
+export async function scheduleDrafts(ids: string[], at: Date | null): Promise<boolean> {
+  if (!ids.length) return false;
+  const plan = at ? { status: 'scheduled', scheduled_for: at.toISOString() } : { status: 'pending', scheduled_for: null };
+  const sunucu = at ? { istek: okumaIstegi(await getFaaliyet()), deneme: 0, ham: null, islem_at: null } : { istek: null };
+  // İptal, sunucunun o sırada okumaya başladığı taslağa dokunmaz
+  const yaz = (degerler: object) => {
+    const q = supabase.from(TABLE).update(degerler).in('id', ids);
+    return at ? q : q.eq('status', 'scheduled');
+  };
+  const { error } = await yaz({ ...plan, ...sunucu });
+  if (!sutunYok(error)) {
+    check(error);
+    return !!at;
+  }
+  check((await yaz(plan)).error);
+  return false;
+}
+
+/** Sunucunun okumadığı planlı taslakları uygulama devralır; yalnızca gerçekten devralınanlar döner (çift okuma olmaz) */
+export async function claimDrafts(drafts: ReceiptDraft[]): Promise<ReceiptDraft[]> {
+  const sunucudaki = drafts.filter((d) => d.sunucuda);
+  if (!sunucudaki.length) return drafts;
+  const { data, error } = await supabase
     .from(TABLE)
-    .update(at ? { status: 'scheduled', scheduled_for: at.toISOString() } : { status: 'pending', scheduled_for: null })
-    .in('id', ids);
+    .update({ status: 'pending', istek: null })
+    .in(
+      'id',
+      sunucudaki.map((d) => d.id),
+    )
+    .eq('status', 'scheduled')
+    .select('id');
   check(error);
+  const alinan = new Set((data ?? []).map((r) => r.id as string));
+  return drafts.filter((d) => !d.sunucuda || alinan.has(d.id));
 }
 
 export async function deleteDraft(draft: Pick<ReceiptDraft, 'id' | 'image_path'>): Promise<void> {

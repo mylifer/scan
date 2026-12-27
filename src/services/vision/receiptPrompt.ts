@@ -36,6 +36,11 @@ ${KALEM_KURALLARI}${faaliyet ? `\n${fisFaaliyetKurali(faaliyet)}` : ''}`;
 
 export const RECEIPT_USER_PROMPT = 'Bu POS fişini ya da faturayı oku ve kurallara uygun JSON döndür.';
 
+/** Sunucuya gönderilen okuma isteği: hemen okuma (analyze-receipt) ve planlı tarama (planli-tarama) aynı kurallarla okur */
+export function okumaIstegi(faaliyet: string | null = null) {
+  return { system: receiptSystemPrompt(undefined, faaliyet), user: RECEIPT_USER_PROMPT, schema: receiptJsonSchema(undefined, faaliyet) };
+}
+
 /** Yapılandırılmış çıktıyı destekleyen sağlayıcılar için JSON şeması. */
 export function receiptJsonSchema(categories: readonly Kategori[] = allCategories(), faaliyet: string | null = null) {
   return {

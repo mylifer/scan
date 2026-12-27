@@ -34,6 +34,7 @@ import {
   retryStuckUploads,
   subscribeUploads,
 } from '../services/drafts/uploadQueue';
+import { planBildirimi, planBildirimiIptal } from '../services/reminders/draftPush';
 import { deleteDraft, deleteDrafts, draftImageUrls, scheduleDrafts } from '../services/supabase/draftsRepository';
 import type { ReceiptDraft } from '../types/receipt';
 
@@ -215,12 +216,13 @@ export default function BatchScreen() {
           label: `${formatRunAt(at.toISOString())}${h === recommendedHour() ? '  (önerilen)' : ''}`,
           onPress: async () => {
             try {
-              await scheduleDrafts(
+              const sunucuda = await scheduleDrafts(
                 scannable.map((d) => d.id),
                 at,
               );
               await refresh();
-              showToast(`${scannable.length} fiş ${formatRunAt(at.toISOString())} için planlandı`, 'info', 3500);
+              const bildirim = await planBildirimi(at, sunucuda);
+              showToast(`${scannable.length} fiş ${formatRunAt(at.toISOString())} için planlandı${bildirim ? '; bildirim gelecek' : ''}`, 'info', 3500);
             } catch (e) {
               showAlert('Planlanamadı', errorMessage(e));
             }
@@ -286,7 +288,11 @@ export default function BatchScreen() {
         )}
 
         {scheduled.length > 0 && (
-          <ListSection footer="O saatten sonra uygulamayı ilk açtığınızda tarama kendiliğinden başlar.">
+          <ListSection footer={
+              scheduled.every((d) => d.sunucuda)
+                ? 'Uygulamayı açmanız gerekmez; fişler o saatte okunur ve onayınızı bekler.'
+                : 'O saatten sonra uygulamayı ilk açtığınızda tarama kendiliğinden başlar.'
+            }>
             <ListRow
               title={`${formatRunAt(scheduled[0].scheduled_for!)} için planlı`}
               subtitle={`${scheduled.length} fiş`}
@@ -301,6 +307,7 @@ export default function BatchScreen() {
                     scheduled.map((d) => d.id),
                     null,
                   );
+                  void planBildirimiIptal();
                   refresh();
                 } catch (e) {
                   showAlert('Plan iptal edilemedi', errorMessage(e));

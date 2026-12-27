@@ -7,7 +7,9 @@ Türkiye'deki POS fişlerini kamerayla okuyup gider ve KDV takibi yapan Expo (Re
 - **Düzenlenebilir form:** Okunan değerleri kontrol edip düzeltme, kaydetmeden önce doğrulama (TOPLAM/TOPKDV karışıklığı kontrolü)
 - **Supabase:** E-posta ile giriş, `receipts` tablosu (RLS açık), sıkıştırılmış fiş görselleri (~50–120 KB)
 - **Toplu tarama:** Arka arkaya çekim / galeriden çoklu seçim → taslaklar Supabase'de saklanır → topluca veya planlanan saatte taranır → tek tek kontrol edilip kaydedilir (`supabase/migrations/002_receipt_drafts.sql` gerekir)
-- **Ana sayfa:** Aylık / Yıllık / Tüm Zamanlar; toplam gider, KDV alacağı (%1 / %10 / %20), geçen ayla karşılaştırma, aylık bütçe çubuğu, son 12 ay grafiği, kategori dağılımı, arama, kategori filtresi, sıralama, aylara göre gruplama, kaydırarak silme; internetsizken son veriler gösterilir
+- **Planlı tarama sunucuda:** Planlanan saatte fişler uygulama açılmadan okunur, bitince telefona bildirim gelir (`012_ortak_tercihler_planli_tarama.sql`, `supabase/functions/planli-tarama`)
+- **Giderler, tahmini kâr, ay kapanışı:** Fişler ve gelen e-Faturalar birlikte (aynı alışveriş bir kez); kâr ve geçici vergi tahmini; beyannameden önce yapılacaklar listesi; muhasebeciye tek akışta gönderme
+- **Ana sayfa ve Raporlar:** Aylık / Yıllık / Tüm Zamanlar; toplam gider, KDV alacağı (%1 / %10 / %20), geçen ayla karşılaştırma, aylık bütçe çubuğu, son 12 ay grafiği, kategori dağılımı, arama, kategori filtresi, sıralama, aylara göre gruplama, kaydırarak silme; internetsizken son veriler gösterilir
 - **25 hazır kategori + kendi kategorileriniz** (Ayarlar → Kategoriler; seçicide yazıp tek dokunuşla eklenir) ve **kategori hafızası:** bir firmayı hangi kategoriyle kaydettiyseniz sonraki fişleri de öyle gelir (`supabase/migrations/006_receipt_extras.sql`)
 - **Fiş no, VKN/TCKN, not ve etiketler:** VKN/TCKN kontrol hanesi doğrulanır; mükerrer fiş uyarısı fiş no ve VKN'yi de kullanır; arama not ve etiketlerde (#proje) de çalışır
 - **Fiş ekleme:** Kamera, galeri, toplu çekim ya da **elle** (fotoğrafsız; sonradan fotoğraf eklenebilir)
@@ -25,7 +27,7 @@ Türkiye'deki POS fişlerini kamerayla okuyup gider ve KDV takibi yapan Expo (Re
 ## Web paneli (masaüstü)
 
 `web/` klasöründeki Next.js 16 + HeroUI v3 paneli her güncellemede **https://mylifer.github.io/scan/** adresinde
-yayınlanır: fişler, e-Faturalar, KDV, bütçe, firmalar, kategoriler, vergi takvimi, ayarlar (çöp kutusu, yedek,
+yayınlanır: fişler, e-Faturalar, giderler, KDV, ay kapanışı, tahmini kâr, bütçe, firmalar, kategoriler, vergi takvimi, ayarlar (çöp kutusu, yedek,
 hata kayıtları). Telefonla aynı hesabı ve veritabanını kullanır. Geliştirme ve kurallar: `AGENTS.md`,
 `CLAUDE_CODE_HANDOVER.md`. Yayın için GitHub repo ayarlarında şunlar gerekir:
 
@@ -75,7 +77,7 @@ iş akışını **ref** kutusuna commit kodunu yazarak çalıştırın (ayrınt�
    Uygulamada üye olma ekranı yoktur: **Authentication > Users > Add user** ile kendi hesabınızı ekleyin ve
    **Authentication > Sign In / Providers** sayfasında "Allow new users to sign up" ayarını kapatın.
 3. **Project Settings > API** sayfasından Project URL ve Publishable key (ya da eski adıyla `anon` key) değerlerini alın.
-4. Sonraki kurulumlar (`002`–`011`) Actions → **"Veritabanı kurulumu"** iş akışıyla uygulanır (yalnız ekleme yapar,
+4. Sonraki kurulumlar (`002`–`012`) Actions → **"Veritabanı kurulumu"** iş akışıyla uygulanır (yalnız ekleme yapar,
    fişlere dokunmaz, tekrar çalıştırılabilir). Kurulmamış bir özellik varsa uygulama eski davranışla çalışmaya devam eder.
 
 ### 2. Ortam değişkenleri

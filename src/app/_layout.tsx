@@ -18,6 +18,7 @@ import { showAlert } from '../lib/alert';
 import { errorMessage } from '../lib/errors';
 import { fullBleedContent, largeTitle, stackScreenOptions } from '../lib/navigation';
 import { useTheme } from '../lib/theme';
+import { PLANLI_TARAMA_KIND } from '../services/reminders/draftPush';
 import { setupNotifications, subscribeNotificationTaps } from '../services/reminders/notificationSetup';
 import { MONTHLY_SUMMARY_KIND } from '../lib/monthlySummaryPlan';
 import { refreshTaxReminders } from '../services/reminders/taxReminders';
@@ -46,12 +47,14 @@ function RootNavigator() {
   // Ana ekran kısayolları (Fiş Tara, Karekod…) yalnızca giriş yapılmışken
   useEffect(() => (signedIn ? setupQuickActions() : undefined), [signedIn]);
 
-  // Aylık özet bildirimine dokunulunca o ayın özetini aç (giriş yapılmışsa)
+  // Bildirime dokunulunca ilgili ekran açılır (giriş yapılmışsa): aylık özet → o ay, planlı tarama → Çoklu Tarama
   useEffect(() => {
     if (!signedIn) return;
     return subscribeNotificationTaps((data) => {
       if (data.kind === MONTHLY_SUMMARY_KIND && typeof data.month === 'string') {
         router.navigate({ pathname: '/', params: { ay: data.month } });
+      } else if (data.kind === PLANLI_TARAMA_KIND) {
+        router.navigate('/batch');
       }
     });
   }, [signedIn]);

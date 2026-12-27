@@ -1016,6 +1016,49 @@ test('toplu tarama: okunurken yarıda kalan taslak dönüp durmaz; tekrar taran�
   await close();
 });
 
+test('planlı tarama: sunucuya planlanır, uygulama aynı fişi okumaz, sunucunun okuduğu incelenip kaydedilir', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [receipt('e', 'SUNUCU MARKET', isoDate(-1, 3), 10, { kategori: 'akaryakıt' })] });
+  await page.getByLabel('Toplu tarama').click();
+  await page.waitForTimeout(1000);
+  const photo = path.join(__dirname, 'fixtures', 'fis.jpg');
+  await page.locator('input[multiple]').setInputFiles([photo, photo]);
+  await page.waitForTimeout(4000);
+  await page.getByText('Planla', { exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.getByText(/\(önerilen\)/).first().click();
+  await page.waitForTimeout(1200);
+  const [d1, d2] = backend.db.receipt_drafts;
+  assert.ok([d1, d2].every((d) => d.status === 'scheduled' && d.istek.system.length > 200 && d.istek.schema), 'okuma isteği taslağa yazılmalı');
+  // Biri sunucuda okunmuş; öbürünün saati yeni gelmiş (sunucu alacak: uygulama okumaz)
+  const cevap = { firmaAdi: 'SUNUCU MARKET', tarih: isoDate(0, 1).split('-').reverse().join('.'), toplamTutar: 240, kdvYuzde1: 0, kdvYuzde10: 0, kdvYuzde20: 40, kategori: 'market' };
+  Object.assign(d1, { status: 'ready', ham: JSON.stringify(cevap), istek: null, scheduled_for: null });
+  Object.assign(d2, { sunucuda: 'oku', scheduled_for: new Date(Date.now() - 60_000).toISOString() });
+  await page.goto(APP, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1200);
+  await page.getByLabel('Toplu tarama').click();
+  await page.waitForTimeout(1500);
+  assert.equal(backend.geminiCalls, 0);
+  assert.ok((await page.getByText(/Uygulamayı açmanız gerekmez/).count()) >= 1);
+  assert.equal(d1.result.kategori, 'akaryakıt', 'kategori hafızası uygulanmalı');
+  assert.equal(d1.ham, null);
+  await page.getByText(/İncele ve Kaydet/).click();
+  await page.waitForTimeout(1500);
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(2000);
+  assert.ok(backend.db.receipts.some((r) => r.firma_adi === 'SUNUCU MARKET' && r.toplam_tutar === 240));
+  // Sunucu uzun süre okumadıysa uygulama devralır
+  d2.scheduled_for = new Date(Date.now() - 60 * 60_000).toISOString();
+  await page.goto(APP, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1200);
+  await page.getByLabel('Toplu tarama').click();
+  await page.waitForTimeout(4000);
+  assert.equal(backend.geminiCalls, 1);
+  assert.equal(d2.status, 'ready');
+  assert.equal(d2.istek, null);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('okuma sürerken inceleme: hazır olan fişler sıraya eklenir, sonuncuya kadar beklenir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: [] });
   await page.getByLabel('Toplu tarama').click();

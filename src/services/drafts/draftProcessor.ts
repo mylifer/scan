@@ -67,11 +67,21 @@ export function subscribeProcessor(listener: (s: ProcessorState) => void): () =>
 
 /** Taranabilir durumdaki taslaklar: bekleyen, hatalı ya da yarıda kalmış olanlar. */
 export function isScannable(d: ReceiptDraft) {
-  return d.status === 'pending' || d.status === 'failed' || (d.status === 'processing' && !state.running);
+  return d.status === 'pending' || d.status === 'failed' || (d.status === 'processing' && !state.running && !sunucuOkuyor(d));
 }
 
+/** Yarıda kalan sunucu okuması bu süreden sonra sunucuda yeniden alınır (planli-tarama ile aynı) */
+const SUNUCU_KILIT_MS = 10 * 60_000;
+export function sunucuOkuyor(d: ReceiptDraft, now = new Date()) {
+  return d.status === 'processing' && !!d.sunucuda && !!d.islem_at && now.getTime() - new Date(d.islem_at).getTime() < SUNUCU_KILIT_MS;
+}
+
+/** Sunucuya planlanan taslağı uygulama ancak sunucu bu kadar gecikirse kendisi okur */
+const SUNUCU_PAYI_MS = 30 * 60_000;
+
 export function isDue(d: ReceiptDraft, now = new Date()) {
-  return d.status === 'scheduled' && !!d.scheduled_for && new Date(d.scheduled_for) <= now;
+  if (d.status !== 'scheduled' || !d.scheduled_for) return false;
+  return new Date(d.scheduled_for).getTime() + (d.sunucuda ? SUNUCU_PAYI_MS : 0) <= now.getTime();
 }
 
 /**

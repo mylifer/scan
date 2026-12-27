@@ -141,7 +141,7 @@ export function ExpensesView({ donem, kategori: ilkKategori }: { donem?: string;
                       <Table.Cell className="text-right tabular-nums">{d.adet}</Table.Cell>
                       <Table.Cell className="text-right whitespace-nowrap tabular-nums">{formatTL(d.toplam)}</Table.Cell>
                       <Table.Cell>
-                        <ProgressBar aria-label={`${categoryLabel(d.kategori)} payı`} size="sm" value={pay}>
+                        <ProgressBar aria-label={`${categoryLabel(d.kategori)} payı`} size="sm" value={pay} valueLabel={`%${Math.round(pay)}`}>
                           <ProgressBar.Output />
                           <ProgressBar.Track>
                             <ProgressBar.Fill />

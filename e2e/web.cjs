@@ -328,9 +328,9 @@ test('yeni fiş: birden fazla dosya sırayla okunur, kaydedince sıradaki açıl
   await page.waitForFunction(() => document.querySelector('#firmaAdi')?.value === '');
   const yeni = backend.db.receipts.filter((r) => r.id !== 'e').map((r) => [r.firma_adi, r.kategori]).sort();
   assert.deepEqual(yeni, [['FİRMA 1', 'market'], ['FİRMA 2', 'akaryakıt'], ['FİRMA 3', 'market']]);
-  // Telefondaki okunmuş taslak
+  // Planlı taramada sunucunun okuduğu taslak
   const yol = Object.keys(Object.fromEntries(backend.storage))[0];
-  backend.db.receipt_drafts.push({ id: 't1', created_at: isoDate(0, 1), image_path: yol, status: 'ready', scheduled_for: null, error: null, result: { ...analyze(), firmaAdi: 'TELEFON FİŞİ' } });
+  backend.db.receipt_drafts.push({ id: 't1', created_at: isoDate(0, 1), image_path: yol, status: 'ready', scheduled_for: null, error: null, result: null, ham: JSON.stringify({ ...analyze(), firmaAdi: 'TELEFON FİŞİ' }) });
   await page.goto(`${APP}fisler/yeni/`, { waitUntil: 'networkidle' });
   await gorunur(page, 'Telefonunuzda onay bekleyen 1 fiş var');
   await page.getByRole('button', { name: 'Buraya Al' }).click();

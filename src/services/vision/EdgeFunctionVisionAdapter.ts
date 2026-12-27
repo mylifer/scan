@@ -1,6 +1,6 @@
 import type { ReceiptData } from '../../types/receipt';
 import { parseReceiptJson } from './parseReceiptJson';
-import { receiptJsonSchema, receiptSystemPrompt, RECEIPT_USER_PROMPT } from './receiptPrompt';
+import { okumaIstegi } from './receiptPrompt';
 import { faaliyetsiz, type FaaliyetGetir, type ReceiptImage, type VisionService, VisionServiceError } from './VisionService';
 
 /** supabase.functions.invoke ile aynı biçim (testte sahtelenebilsin diye dışarıdan verilir) */
@@ -25,7 +25,7 @@ export class EdgeFunctionVisionAdapter implements VisionService {
   async analyzeReceipt(image: ReceiptImage, signal?: AbortSignal): Promise<ReceiptData> {
     const faaliyet = await this.faaliyetGetir();
     const { data, error } = await this.invoke('analyze-receipt', {
-      body: { image: image.base64, mimeType: image.mimeType, system: receiptSystemPrompt(undefined, faaliyet), user: RECEIPT_USER_PROMPT, schema: receiptJsonSchema(undefined, faaliyet) },
+      body: { image: image.base64, mimeType: image.mimeType, ...okumaIstegi(faaliyet) },
       signal,
     });
     if (error) {
