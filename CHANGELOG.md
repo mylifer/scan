@@ -16,6 +16,10 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.64.0 · Web 1.13.0 — `29671e6`
+- **Gönderim günü (mobil + web):** Fişleri "gönderildi" olarak işaretlerken günü seçebilirsiniz; seçmezseniz bugün yazılır. Yanlış günle işaretlenmiş fişlerin günü de sonradan düzeltilebilir. Pencerede KDV'nin hangi döneme yazılacağı görünür; ileri bir gün ya da fişin tarihinden önceki bir gün kabul edilmez.
+- **Düzeltme:** Geniş ekranda fiş başlığında tarih yerine "Invalid Date" yazıyordu; düzeltildi.
+
 ## Altyapı (sürüm numarası değişmedi) — `972f11b`
 - **Güvenlik:** Eski fişlerin ürünlerini okuyan sunucu parçası, fotoğrafı indirmeden önce fişin sahibine ait olduğunu denetliyor.
 - **Yayın araçları:** GitHub'daki yayın işlerinin kullandığı araçlar güncel sürümlerine yükseltildi. Uygulamada görünen bir değişiklik yok.
