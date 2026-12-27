@@ -16,6 +16,10 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## Altyapı (sürüm numarası değişmedi) — `972f11b`
+- **Güvenlik:** Eski fişlerin ürünlerini okuyan sunucu parçası, fotoğrafı indirmeden önce fişin sahibine ait olduğunu denetliyor.
+- **Yayın araçları:** GitHub'daki yayın işlerinin kullandığı araçlar güncel sürümlerine yükseltildi. Uygulamada görünen bir değişiklik yok.
+
 ## 1.63.0 · Web 1.12.0 — `6ac2990`
 - **Giderler (mobil + web):** Toplam gider, bütçe ve kategoriler artık fişlerle birlikte gelen e-Faturaları da sayıyor. Hem fişi hem e-Faturası olan alışveriş bir kez sayılır. Bir satıcının kategorisini değiştirirseniz o satıcının bütün faturalarına uygulanır. "Tüm Zamanlar" yalnızca fişleri gösterir.
 - **Tahmini Kâr (mobil + web):** Kestiğiniz faturalar ile giderlerin KDV hariç farkı ve üç aylık geçici vergi tahmini. Maaş, kira, SGK gibi kalemler hesapta yoktur; kesin tutarı muhasebeciniz hesaplar.
