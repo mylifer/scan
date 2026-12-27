@@ -1,12 +1,14 @@
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
 import type { ReceiptRecord } from '../types/receipt';
 import { FAALIYET_DISI, isaretli } from './fisIsareti';
+import { eslestir, tekilFaturalar } from './eslestirme';
 import { round2 } from './format';
-import { ayniAlisveris } from './kdvAy';
+import { kisiselTutarlar } from './kisisel';
 
 /**
  * Tahmini kâr ve geçici vergi: yalnızca bilgi amaçlıdır. Gelir: kestiğim faturaların KDV hariç tutarı (müşteri iadeleri
- * düşülür). Gider: gelen e-Faturalar + e-Faturası olmayan fişler (KDV hariç; iade ettiğim alışlar düşülür).
+ * düşülür). Gider: gelen e-Faturalar + e-Faturası olmayan fişler (KDV hariç; iade ettiğim alışlar ve fişlerin kişisel
+ * kısmı düşülür).
  * Maaş, SGK, kira makbuzu, amortisman, stok ve istisnalar bilinmediği için hesapta yoktur.
  */
 export type Mukellef = 'sahis' | 'sirket';
@@ -28,8 +30,8 @@ export function aylikKar(
 ): { aylar: AyKari[]; faaliyetDisi: { adet: number; tutar: number }; dovizli: number } {
   const haric = girdi.haric ?? new Set<string>();
   const gecerli = (f: EFatura) => !f.iptal && !f.taslak && !haric.has(f.ettn.toLowerCase());
-  const giden = girdi.giden.filter(gecerli);
-  const gelen = girdi.gelen.filter(gecerli);
+  const giden = tekilFaturalar(girdi.giden).filter(gecerli);
+  const gelen = tekilFaturalar(girdi.gelen).filter(gecerli);
   const dovizli = [...giden, ...gelen].filter((f) => f.paraBirimi !== 'TRY').length;
   const m = new Map(aylar.map((ay) => [ay, { gelir: 0, gider: 0 }]));
   const ekle = (tarih: string, alan: 'gelir' | 'gider', tutar: number) => {
@@ -39,16 +41,18 @@ export function aylikKar(
   for (const f of giden) if (f.paraBirimi === 'TRY') ekle(f.tarih, f.tip === 'IADE' ? 'gider' : 'gelir', f.tip === 'IADE' ? -matrah(f) : matrah(f));
   const alislar = gelen.filter((f) => f.paraBirimi === 'TRY');
   for (const f of alislar) ekle(f.tarih, f.tip === 'IADE' ? 'gelir' : 'gider', f.tip === 'IADE' ? -matrah(f) : matrah(f));
-  const kullanilan = new Set<EFatura>();
+  const eslesmeler = eslestir(girdi.fisler, gelen, giden);
   const faaliyetDisi = { adet: 0, tutar: 0 };
   for (const r of girdi.fisler) {
     if (!m.has(r.tarih.slice(0, 7))) continue;
-    const es = alislar.find((f) => f.tarih === r.tarih && !kullanilan.has(f) && ayniAlisveris(r, f));
-    if (es) {
-      kullanilan.add(es);
+    const ozel = kisiselTutarlar(r);
+    const ozelMatrah = ozel.tutar - ozel.kdv;
+    if (eslesmeler.has(r.id)) {
+      // Gider faturadan sayıldı; kişisel kısım oradan düşülür
+      if (ozelMatrah) ekle(r.tarih, 'gider', -ozelMatrah);
       continue;
     }
-    const tutar = r.toplam_tutar - r.toplam_kdv;
+    const tutar = r.toplam_tutar - r.toplam_kdv - ozelMatrah;
     ekle(r.tarih, 'gider', tutar);
     if (isaretli(r, FAALIYET_DISI)) {
       faaliyetDisi.adet += 1;

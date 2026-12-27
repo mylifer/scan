@@ -12,7 +12,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useUserExtras } from '../../../hooks/useUserExtras';
 import { confirmDestructive, showActionSheet } from '../../../lib/actionSheet';
 import { showAlert } from '../../../lib/alert';
-import { kdvDisiToplam } from '../../../lib/fisIsareti';
+import { kdvDisiToplam } from '../../../lib/kisisel';
 import { errorMessage } from '../../../lib/errors';
 import { formatBytes, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';

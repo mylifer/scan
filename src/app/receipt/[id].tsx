@@ -18,10 +18,12 @@ import { WebSwitch } from '../../components/web/Switch';
 import { confirmDestructive, showActionSheet } from '../../lib/actionSheet';
 import { showAlert } from '../../lib/alert';
 import { confirmIfDuplicate } from '../../lib/confirmDuplicate';
+import { confirmTutar } from '../../lib/confirmTutar';
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from '../../lib/fisIsareti';
-import { formatTL, parseAmount, shortTrDate, trDateToIso } from '../../lib/format';
+import { formatTL, parseAmount, round2, shortTrDate, trDateToIso } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
 import { parseTags, tagsToInput } from '../../lib/receiptExtras';
+import { muhasebeyiEtkiler, YENIDEN_GONDER } from '../../lib/receiptForm';
 import { useWide } from '../../lib/layout';
 import { categoryMeta, fontFamily, useShadcnTheme, useTheme } from '../../lib/theme';
 import { shareReceipt } from '../../services/export/shareReceipt';
@@ -41,6 +43,7 @@ import {
 import { reportError } from '../../services/errorLog';
 import { trashReady } from '../../services/supabase/schema';
 import type { ReceiptRecord } from '../../types/receipt';
+import { useFisKalemleri } from '../../hooks/useFisKalemleri';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { useConfirmLeave } from '../../hooks/useConfirmLeave';
 
@@ -56,6 +59,7 @@ export default function ReceiptDetailScreen() {
   const st = useShadcnTheme();
   const runOnce = useSingleFlight();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const kalemler = useFisKalemleri(id);
   const [record, setRecord] = useState<ReceiptRecord | null>(null);
   const [initial, setInitial] = useState<ReceiptFormValues | null>(null);
   const [values, setValues] = useState<ReceiptFormValues | null>(null);
@@ -100,6 +104,11 @@ export default function ReceiptDetailScreen() {
       setValues(yansit);
       haptics.success();
       showToast(on ? `İşaretlendi: ${ISARET_ETIKETLERI[isaret]}` : 'İşaret kaldırıldı', 'info');
+      // Muhasebecideki kayıt da değişmeli: KDV'si artık düşülecek / düşülmeyecek
+      if (isaret === KDV_DISI && record.muhasebe_gonderildi_at && (await askResend())) {
+        await markReceiptsSent([record.id], false);
+        setRecord((r) => (r ? { ...r, muhasebe_gonderildi_at: null } : r));
+      }
     } catch (e) {
       haptics.error();
       showAlert('İşaretlenemedi', errorMessage(e));
@@ -135,17 +144,18 @@ export default function ReceiptDetailScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
+        const once = initial ? fromFormValues(initial) : data;
+        const degisti = muhasebeyiEtkiler(once, data);
+        if (degisti && !(await confirmTutar(values))) return;
         // Yalnızca tarih, tutar, fiş no ya da VKN değiştiyse mükerrer kontrolü yap
         const keyChanged =
-          !!initial &&
-          (values.tarih !== initial.tarih || values.toplamTutar !== initial.toplamTutar || values.fisNo !== initial.fisNo || values.vkn !== initial.vkn);
+          data.tarih !== once.tarih || round2(data.toplamTutar) !== round2(once.toplamTutar) || (data.fisNo ?? '') !== (once.fisNo ?? '') || (data.vkn ?? '') !== (once.vkn ?? '');
         if (keyChanged && !(await confirmIfDuplicate(data, record.id, imageUrl))) return;
         await updateReceipt(record.id, data);
-        // Muhasebeciye gönderilmiş fişin tutarı/tarihi değiştiyse: düzeltilmiş hâli de gönderilsin mi?
-        const amountsChanged =
-          !!initial &&
-          (keyChanged || values.kdvYuzde1 !== initial.kdvYuzde1 || values.kdvYuzde10 !== initial.kdvYuzde10 || values.kdvYuzde20 !== initial.kdvYuzde20);
-        if (record.muhasebe_gonderildi_at && amountsChanged) await askResend(record.id);
+        // Muhasebeciye gönderilmiş fiş düzeltildiyse: düzeltilmiş hâli de gönderilsin mi?
+        if (record.muhasebe_gonderildi_at && degisti && (await askResend())) {
+          await markReceiptsSent([record.id], false).catch((e) => showAlert('İşaret kaldırılamadı', errorMessage(e)));
+        }
         allowLeave();
         router.back();
         showToast('Değişiklikler kaydedildi');
@@ -159,24 +169,15 @@ export default function ReceiptDetailScreen() {
     });
   }
 
-  /** Gönderilmiş fiş düzeltildi: işaret kaldırılırsa sonraki dışa aktarıma tekrar girer */
-  function askResend(id: string): Promise<void> {
+  /** Gönderilmiş fiş düzeltildi: true ise "gönderildi" işareti kaldırılır, fiş sonraki gönderime tekrar girer */
+  function askResend(): Promise<boolean> {
     return new Promise((resolve) => {
       showActionSheet({
-        title: 'Bu fiş muhasebeciye gönderilmişti',
-        message: 'Düzeltilmiş hâlinin de gönderilmesi için "gönderildi" işaretini kaldırabilirsiniz; fiş bir sonraki dışa aktarıma girer.',
-        options: [
-          {
-            label: 'İşareti Kaldır',
-            onPress: () => {
-              markReceiptsSent([id], false)
-                .catch((e) => showAlert('İşaret kaldırılamadı', errorMessage(e)))
-                .finally(resolve);
-            },
-          },
-        ],
-        cancelLabel: 'Gönderildi Kalsın',
-        onCancel: resolve,
+        title: YENIDEN_GONDER.baslik,
+        message: YENIDEN_GONDER.metin,
+        options: [{ label: YENIDEN_GONDER.kaldir, onPress: () => resolve(true) }],
+        cancelLabel: YENIDEN_GONDER.kalsin,
+        onCancel: () => resolve(false),
       });
     });
   }
@@ -382,8 +383,8 @@ export default function ReceiptDetailScreen() {
               </View>
 
               <View style={{ flex: 1.4 }}>
-                <ReceiptForm values={values} onChange={setValues} />
-                <ReceiptItems receiptId={record.id} toplamTutar={record.toplam_tutar} />
+                <ReceiptForm values={values} onChange={setValues} kalemler={kalemler} />
+                <ReceiptItems kalemler={kalemler} toplamTutar={record.toplam_tutar} />
               </View>
             </View>
           </View>
@@ -405,8 +406,8 @@ export default function ReceiptDetailScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}>
         {record.image_path && <ReceiptPhoto uri={imageUrl} />}
-        <ReceiptForm values={values} onChange={setValues} />
-        <ReceiptItems receiptId={record.id} toplamTutar={record.toplam_tutar} />
+        <ReceiptForm values={values} onChange={setValues} kalemler={kalemler} />
+        <ReceiptItems kalemler={kalemler} toplamTutar={record.toplam_tutar} />
         <ListSection
           footer={
             record.muhasebe_gonderildi_at

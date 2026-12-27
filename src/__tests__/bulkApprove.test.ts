@@ -14,13 +14,15 @@ const form = (patch: Partial<ReceiptFormValues>): ReceiptFormValues => ({
 });
 
 describe('Toplu onay', () => {
-  it('sağlam fişleri kaydeder; hatalı, belirsiz, mükerrer ve kaydedilemeyenleri incelemeye bırakır', async () => {
+  it('sağlam fişleri kaydeder; hatalı, belirsiz, KDV’si uyuşmayan, mükerrer ve kaydedilemeyenleri incelemeye bırakır', async () => {
     const items: BulkItem[] = [
       { id: 'ok1', values: form({}) },
       { id: 'hatali', values: form({ firmaAdi: '' }) },
       { id: 'belirsiz', values: form({ belirsiz: ['toplamTutar'] }) },
-      { id: 'mukerrer', values: form({ toplamTutar: '999,00' }) },
+      { id: 'mukerrer', values: form({ toplamTutar: '999,00', kdvYuzde20: '166,50' }) },
       { id: 'patlayan', values: form({ firmaAdi: 'Hata AŞ' }) },
+      { id: 'uyusmayan', values: form({ kdvYuzde20: '10,00' }) },
+      { id: 'kdvsiz', values: form({ kdvYuzde20: '' }) },
       { id: 'ok2', values: form({ firmaAdi: 'A101' }) },
     ];
     const saved: string[] = [];
@@ -40,12 +42,12 @@ describe('Toplu onay', () => {
     assert.deepEqual(saved, ['ok1', 'ok2']);
     assert.deepEqual(
       r.skipped.map((s) => `${s.id}:${s.reason}`),
-      ['hatali:hata', 'belirsiz:belirsiz', 'mukerrer:mukerrer', 'patlayan:kaydedilemedi'],
+      ['hatali:hata', 'belirsiz:belirsiz', 'mukerrer:mukerrer', 'patlayan:kaydedilemedi', 'uyusmayan:tutar', 'kdvsiz:tutar'],
     );
-    assert.deepEqual(progress, [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(progress, [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.equal(
       bulkSummary(r),
-      '2 fiş kaydedildi. 4 fiş kontrol bekliyor (1 olası mükerrer, 1 eksik/hatalı bilgi, 1 emin olunamayan alan, 1 kaydedilemedi).',
+      '2 fiş kaydedildi. 6 fiş kontrol bekliyor (1 olası mükerrer, 1 eksik/hatalı bilgi, 1 emin olunamayan alan, 2 KDV kontrolü, 1 kaydedilemedi).',
     );
   });
 

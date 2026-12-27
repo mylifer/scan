@@ -1,5 +1,5 @@
 import { faaliyetDurumu } from '../../../supabase/functions/_shared/faaliyet';
-import { kalemleriAyikla } from '../../../supabase/functions/_shared/kalemler';
+import { kalemleriAyikla, kalemToplami } from '../../../supabase/functions/_shared/kalemler';
 import { normalizeTrDate, parseAmount, todayTr } from '../../lib/format';
 import { allCategories, findCategory } from '../../lib/categories';
 import { durumEtiketi } from '../../lib/fisIsareti';
@@ -16,14 +16,21 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   const obj = extractJsonObject(raw);
   const okunanTarih = typeof obj.tarih === 'string' ? normalizeTrDate(obj.tarih) : null;
 
+  // İade fişinde bütün tutarlar eksi kaydedilir; tek bir KDV'nin eksi okunması iade sayılmaz
+  const iade = obj.iade === true || parseAmount(obj.toplamTutar) < 0;
+  const tutar = (v: unknown) => {
+    const n = Math.abs(parseAmount(v));
+    return iade && n ? -n : n;
+  };
+
   const data: ReceiptData = {
     firmaAdi: typeof obj.firmaAdi === 'string' ? obj.firmaAdi.trim() : '',
     // Okunamayan tarihin yerine bugün yazılır ama alan işaretlenir: toplu onay bu fişi kontrol edilmeden kaydetmez
     tarih: okunanTarih || todayTr(),
-    toplamTutar: parseAmount(obj.toplamTutar),
-    kdvYuzde1: parseAmount(obj.kdvYuzde1),
-    kdvYuzde10: parseAmount(obj.kdvYuzde10),
-    kdvYuzde20: parseAmount(obj.kdvYuzde20),
+    toplamTutar: tutar(obj.toplamTutar),
+    kdvYuzde1: tutar(obj.kdvYuzde1),
+    kdvYuzde10: tutar(obj.kdvYuzde10),
+    kdvYuzde20: tutar(obj.kdvYuzde20),
     kategori: normalizeKategori(obj.kategori, categories),
   };
   const fisNo = cleanFisNo(obj.fisNo);
@@ -31,10 +38,15 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   // VKN 10, TCKN 11 hane: başka uzunluktaki (yanlış okunmuş) değerler yazılmaz
   const vkn = cleanTaxId(obj.vkn);
   if (vkn.length === 10 || vkn.length === 11) data.vkn = vkn;
-  const uncertain = uncertainFields(obj.eminOlunmayanlar, okunanTarih ? [] : ['tarih']);
+  const uncertain = uncertainFields(obj.eminOlunmayanlar, [
+    ...(okunanTarih ? [] : (['tarih'] as const)),
+    // İade fişi hesabı ters çevirir: toplu onayla kaydedilmez, kullanıcı görüp onaylar
+    ...(iade ? (['toplamTutar'] as const) : []),
+  ]);
   if (uncertain.length) data.eminOlunmayanlar = uncertain;
   // Kalem alanı hiç yoksa (eski istem / başka sağlayıcı) okunmadı sayılır; geriye dönük okumaya kalır
   if (Array.isArray(obj.kalemler)) data.kalemler = kalemleriAyikla(obj.kalemler);
+  if (iade && data.kalemler && kalemToplami(data.kalemler) > 0) data.kalemler = data.kalemler.map((k) => ({ ...k, tutar: -k.tutar }));
   // Faaliyet kontrolü istendiyse sonucu etiket olarak gelir: kaydetmeden önce formda görünür ve silinebilir
   const etiket = durumEtiketi(faaliyetDurumu(data.kalemler ?? [], obj.faaliyetDisi === true));
   if (etiket) data.etiketler = [etiket];

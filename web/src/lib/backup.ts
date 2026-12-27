@@ -9,6 +9,7 @@ import {
   planRestore,
 } from "@shared/lib/backupFormat";
 import { receiptImageName, round2 } from "@shared/lib/format";
+import { doluEkSutunlar } from "@shared/services/supabase/receiptRows";
 import { APP_VERSION } from "./appVersion";
 import { downloadFile } from "./download";
 import { listReceipts } from "./receipts";
@@ -197,11 +198,7 @@ export async function executeRestore(
       kdv_yuzde20: round2(r.kdv_yuzde20),
       kategori: r.kategori,
       image_path: imagePath,
-      ...(r.fis_no ? { fis_no: r.fis_no } : {}),
-      ...(r.vkn ? { vkn: r.vkn } : {}),
-      ...(r.notlar ? { notlar: r.notlar } : {}),
-      ...(r.etiketler?.length ? { etiketler: r.etiketler } : {}),
-      ...(r.muhasebe_gonderildi_at ? { muhasebe_gonderildi_at: r.muhasebe_gonderildi_at } : {}),
+      ...doluEkSutunlar(r),
       ...(r.created_at ? { created_at: r.created_at } : {}),
     });
 

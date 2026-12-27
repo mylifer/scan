@@ -4,9 +4,14 @@ export function formatTL(value: number): string {
   return tl.format(Number.isFinite(value) ? value : 0);
 }
 
-/** Kuruşa yuvarlar. 1.005 * 100 = 100.49999… olduğu için doğrudan Math.round 1,00 verir; düzeltme payı eklenir. */
+/**
+ * Kuruşa yuvarlar. 1.005 * 100 = 100.49999… olduğu için doğrudan Math.round 1,00 verir; düzeltme payı eklenir.
+ * Eksi tutarlar (iade) artılarla aynı kuruşa yuvarlanır: round2(-x) = -round2(x).
+ */
 export function round2(value: number): number {
-  return Math.round((value + Math.sign(value) * Number.EPSILON * Math.max(1, Math.abs(value))) * 100) / 100;
+  const m = Math.abs(value);
+  const y = Math.round((m + Number.EPSILON * Math.max(1, m)) * 100) / 100;
+  return value < 0 && y !== 0 ? -y : y;
 }
 
 /**
@@ -26,12 +31,25 @@ export function parseAmount(input: unknown): number {
   } else if (lastDot > lastComma && lastComma !== -1) {
     // İngiliz formatı: virgül binlik
     s = s.replace(/,/g, '');
-  } else if (lastComma === -1 && ((s.match(/\./g) ?? []).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(s))) {
+  } else if (lastComma === -1 && ((s.match(/\./g) ?? []).length > 1 || /^-?[1-9]\d{0,2}\.\d{3}$/.test(s))) {
     // "1.234.567" → hepsi binlik; tek noktadan sonra tam 3 hane ("15.000", "1.250") de Türkçe binliktir
     s = s.replace(/\./g, '');
   }
   const n = Number(s);
   return Number.isFinite(n) ? round2(n) : 0;
+}
+
+/** Kuşkuya yer bırakmayan yazımlar: "1234", "12,5", "1.234,56", "1,234.56" (yazarken sonda kalan virgül de olur) */
+const TUTAR_YAZIMLARI = [/^\d*[.,]?\d{0,2}$/, /^[1-9]\d{0,2}(\.\d{3})+(,\d{0,2})?$/, /^[1-9]\d{0,2}(,\d{3})+\.\d{0,2}$/];
+
+/**
+ * Elle yazılan tutar kesin anlaşılıyor mu? Boş alan 0'dır. Anlaşılmayan yazım sessizce 0 ya da başka bir sayı
+ * sayılmaz; nedeni döner ve kaydı engeller.
+ */
+export function tutarHatasi(input: string): 'eksi' | 'anlasilmadi' | null {
+  const s = input.replace(/₺|TL|TRY|\s/gi, '');
+  if (/^[-−–]/.test(s)) return 'eksi';
+  return s !== '.' && s !== ',' && TUTAR_YAZIMLARI.some((r) => r.test(s)) ? null : 'anlasilmadi';
 }
 
 /** Tutarı form alanında göstermek için: 1234.5 → "1234,50" */

@@ -6,7 +6,7 @@ import { AyGezgini } from '../components/AyGezgini';
 import { ListRow, ListSection } from '../components/ui/List';
 import { useHaric } from '../hooks/useHaric';
 import { useUserExtras } from '../hooks/useUserExtras';
-import { ayKapanisi, type KapanisAnahtari, type KapanisIsi } from '../lib/ayKapanisi';
+import { ayKapanisi, KAPANIS_LISTE_ADI, type KapanisAnahtari, type KapanisIsi } from '../lib/ayKapanisi';
 import { beyanDonemi, beyanDurumu } from '../lib/beyan';
 import { ayAdiYil } from '../lib/devredenKdv';
 import { errorMessage } from '../lib/errors';
@@ -21,6 +21,7 @@ import { listDrafts } from '../services/supabase/draftsRepository';
 const SIMGE: Record<KapanisAnahtari, { sf: string; ion: string }> = {
   taslak: { sf: 'square.stack.3d.up.fill', ion: 'layers' },
   mukerrer: { sf: 'doc.on.doc.fill', ion: 'copy' },
+  tutar: { sf: 'plus.forwardslash.minus', ion: 'calculator' },
   vkn: { sf: 'number', ion: 'keypad' },
   gonderilmemis: { sf: 'paperplane.fill', ion: 'paper-plane' },
   efatura: { sf: 'doc.richtext.fill', ion: 'document-text' },
@@ -74,7 +75,7 @@ export default function AyKapanisiScreen() {
       if (is.durum === 'tamam') router.navigate('/efatura');
       else void yukle();
     } else {
-      kdvListeSec(fisListesi(is.anahtar === 'mukerrer' ? 'Mükerrer Olabilecekler' : 'Vergi No Hatalı', is.fisler, is.aciklama));
+      kdvListeSec(fisListesi(KAPANIS_LISTE_ADI[is.anahtar] ?? is.baslik, is.fisler, is.aciklama));
       router.push('/kdv-liste');
     }
   }

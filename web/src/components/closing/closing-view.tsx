@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Chip, Skeleton, Table } from "@heroui/react";
-import { ayKapanisi, type KapanisIsi } from "@shared/lib/ayKapanisi";
+import { ayKapanisi, KAPANIS_LISTE_ADI, type KapanisIsi } from "@shared/lib/ayKapanisi";
 import { beyanDonemi, beyanDurumu } from "@shared/lib/beyan";
 import { ayAdiYil } from "@shared/lib/devredenKdv";
 import { haricKumesi } from "@shared/lib/haricFaturalar";
@@ -23,6 +23,7 @@ import { SendDialog } from "./send-dialog";
 const EYLEM: Record<KapanisIsi["anahtar"], string> = {
   taslak: "Taslakları Aç",
   mukerrer: "Fişleri Gör",
+  tutar: "Fişleri Gör",
   vkn: "Fişleri Gör",
   gonderilmemis: "Gönder",
   efatura: "Yeniden Dene",
@@ -64,7 +65,7 @@ export function ClosingView() {
     else if (is.anahtar === "gonderilmemis") setGonder(true);
     else if (is.anahtar === "devreden") router.push("/kdv/");
     else if (is.anahtar === "efatura") setTur((t) => t + 1);
-    else setListe(fisListesi(is.anahtar === "mukerrer" ? "Mükerrer Olabilecekler" : "Vergi No Hatalı", is.fisler, is.aciklama));
+    else setListe(fisListesi(KAPANIS_LISTE_ADI[is.anahtar] ?? is.baslik, is.fisler, is.aciklama));
   }
 
   return (

@@ -6,7 +6,7 @@ import { ReceiptRow } from '../components/dashboard/ReceiptRow';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ListRow, ListSection } from '../components/ui/List';
 import { formatTL, isoToTrDate, round2 } from '../lib/format';
-import { listeBos, secilenKdvListe } from '../lib/kdvListe';
+import { listeBos, listeKdv, secilenKdvListe } from '../lib/kdvListe';
 import { useTheme } from '../lib/theme';
 
 /** KDV ekranında dokunulan tutarı oluşturan fişler ya da faturalar */
@@ -16,7 +16,7 @@ export default function KdvListeScreen() {
   if (!liste || listeBos(liste)) {
     return <EmptyState icon={{ sf: 'list.bullet', ion: 'list' }} title="Liste Yok" message="KDV ekranına dönüp bir tutara dokunun." />;
   }
-  const kdv = round2(liste.fisler.reduce((t, r) => t + r.toplam_kdv, 0) + liste.faturalar.reduce((t, f) => t + (f.kdv ?? 0), 0));
+  const kdv = round2(liste.fisler.reduce((t, r) => t + listeKdv(liste, r), 0) + liste.faturalar.reduce((t, f) => t + (f.kdv ?? 0), 0));
   const adet = liste.fisler.length + liste.faturalar.length;
   return (
     <ScrollView style={{ backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}>

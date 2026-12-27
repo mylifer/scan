@@ -17,6 +17,8 @@ export interface KdvVerileri<F, R> {
   gidenOk: boolean;
   /** e-Fatura bilgileri alınamadıysa nedeni (KDV yalnızca fişlerle hesaplanmıştır) */
   qnbHatasi: unknown | null;
+  /** QNB'nin "liste eksik olabilir" uyarıları (liste geldi ama tam olduğu kesin değil) */
+  uyarilar: string[];
 }
 
 /**
@@ -25,8 +27,8 @@ export interface KdvVerileri<F, R> {
  * böylece ekran sonsuza dek beklemez.
  */
 export async function kdvVerileriniGetir<F, R>(kaynak: {
-  gelen: () => Promise<{ faturalar: F[] }>;
-  giden: () => Promise<{ faturalar: F[] }>;
+  gelen: () => Promise<{ faturalar: F[]; uyari?: string }>;
+  giden: () => Promise<{ faturalar: F[]; uyari?: string }>;
   fisler: () => Promise<R[]>;
   qnbMs?: number;
   fisMs?: number;
@@ -46,10 +48,11 @@ export async function kdvVerileriniGetir<F, R>(kaynak: {
     gelenOk: gelen.status === 'fulfilled',
     gidenOk: giden.status === 'fulfilled',
     qnbHatasi,
+    uyarilar: [...new Set([gelen, giden].flatMap((x) => (x.status === 'fulfilled' && x.value.uyari ? [x.value.uyari] : [])))],
   };
 }
 
-/** Önceki ayların gelen e-Faturaları; eksikAylar: ne QNB'den ne de önbellekten alınabilen aylar */
+/** Önceki ayların gelen e-Faturaları; eksikAylar: ne QNB'den ne de önbellekten alınabilen ya da listesi eksik olabilen aylar */
 export interface OncekiGelen<F> {
   faturalar: F[];
   eksikAylar: string[];
@@ -58,12 +61,12 @@ export interface OncekiGelen<F> {
 /**
  * Devreden fişlerin aylarının gelen e-Faturalarını getirir (bkz. devredenFisAylari). QNB'ye aynı anda en fazla
  * `eszamanli` istek gider; bir ay alınamazsa (süre aşımı, hata) kayıtlı sonuç kullanılır, o da yoksa ay eksik sayılır.
- * Hiçbir zaman hata fırlatmaz: eşleştirme yapılamazsa fişler eskisi gibi sayılır.
+ * Hiçbir zaman hata fırlatmaz: eşleştirme yapılamazsa fişler sayılır, eksik ay ekranda bildirilir.
  */
 export async function oncekiGelenleriGetir<F>(
   aylar: string[],
   kaynak: {
-    getir: (ay: string) => Promise<{ faturalar: F[] }>;
+    getir: (ay: string) => Promise<{ faturalar: F[]; uyari?: string }>;
     kayitli: (ay: string) => Promise<F[] | null> | F[] | null;
     qnbMs?: number;
     eszamanli?: number;
@@ -78,7 +81,9 @@ export async function oncekiGelenleriGetir<F>(
     const sonuclar = await Promise.all(
       parca.map(async (ay) => {
         try {
-          return (await withTimeout(kaynak.getir(ay), qnbMs, `QNB (${ay} gelen e-Faturalar)`)).faturalar;
+          const r = await withTimeout(kaynak.getir(ay), qnbMs, `QNB (${ay} gelen e-Faturalar)`);
+          if (r.uyari) eksikAylar.push(ay);
+          return r.faturalar;
         } catch {
           try {
             return await kaynak.kayitli(ay);
@@ -93,5 +98,5 @@ export async function oncekiGelenleriGetir<F>(
       else eksikAylar.push(parca[j]!);
     });
   }
-  return { faturalar, eksikAylar };
+  return { faturalar, eksikAylar: aylar.filter((ay) => eksikAylar.includes(ay)) };
 }

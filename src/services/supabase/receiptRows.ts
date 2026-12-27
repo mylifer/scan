@@ -1,4 +1,5 @@
 import { kalemSatirlari, satirdanKalem } from '../../../supabase/functions/_shared/kalemler';
+import { kisiselOku } from '../../lib/kisisel';
 import type { FisKalemi, Kategori, ReceiptData, ReceiptRecord } from '../../types/receipt';
 
 /*
@@ -7,12 +8,26 @@ import type { FisKalemi, Kategori, ReceiptData, ReceiptRecord } from '../../type
  */
 
 /** Fiş no, VKN, not ve etiket sütunları (006 kurulumu); boş değerler null/[] olarak yazılır */
-export function extraColumns(data: Pick<ReceiptData, 'fisNo' | 'vkn' | 'notlar' | 'etiketler'>) {
+export function extraColumns(data: Pick<ReceiptData, 'fisNo' | 'vkn' | 'notlar' | 'etiketler' | 'kisisel'>) {
   return {
     fis_no: data.fisNo?.trim() || null,
     vkn: data.vkn?.trim() || null,
     notlar: data.notlar?.trim() || null,
     etiketler: data.etiketler ?? [],
+    // 013 kurulumu: yalnızca kişisel kısım girildiyse ya da kaldırıldıysa gönderilir
+    ...(data.kisisel !== undefined ? { kisisel: data.kisisel } : {}),
+  };
+}
+
+/** Fişi olduğu gibi yeniden eklerken (geri alma, yedek) dolu olan ek sütunlar; eski veritabanında sütun hatası olmasın */
+export function doluEkSutunlar(r: Partial<Pick<ReceiptRecord, 'fis_no' | 'vkn' | 'notlar' | 'etiketler' | 'muhasebe_gonderildi_at' | 'kisisel'>>) {
+  return {
+    ...(r.fis_no ? { fis_no: r.fis_no } : {}),
+    ...(r.vkn ? { vkn: r.vkn } : {}),
+    ...(r.notlar ? { notlar: r.notlar } : {}),
+    ...(r.etiketler?.length ? { etiketler: r.etiketler } : {}),
+    ...(r.muhasebe_gonderildi_at ? { muhasebe_gonderildi_at: r.muhasebe_gonderildi_at } : {}),
+    ...(r.kisisel ? { kisisel: r.kisisel } : {}),
   };
 }
 
@@ -38,6 +53,7 @@ export function recordToData(r: ReceiptRecord): ReceiptData {
     ...(r.vkn ? { vkn: r.vkn } : {}),
     ...(r.notlar ? { notlar: r.notlar } : {}),
     ...(r.etiketler.length ? { etiketler: [...r.etiketler] } : {}),
+    ...(r.kisisel ? { kisisel: r.kisisel } : {}),
   };
 }
 
@@ -60,6 +76,7 @@ export function toRecord(row: Record<string, unknown>): ReceiptRecord {
     notlar: typeof row.notlar === 'string' && row.notlar ? row.notlar : null,
     etiketler: Array.isArray(row.etiketler) ? row.etiketler.filter((t): t is string => typeof t === 'string') : [],
     muhasebe_gonderildi_at: typeof row.muhasebe_gonderildi_at === 'string' && row.muhasebe_gonderildi_at ? row.muhasebe_gonderildi_at : null,
+    kisisel: kisiselOku(row.kisisel),
   };
 }
 

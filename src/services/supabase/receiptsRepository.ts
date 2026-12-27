@@ -8,11 +8,12 @@ import { duplicateLevel } from '../../lib/receiptExtras';
 import { type PeriodSummary, summarizeReceipts } from '../../lib/summary';
 import { kategoriyiUygula } from '../../lib/search';
 import { buildMonthlySeries, type MonthPoint } from '../../lib/trend';
-import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from '../../lib/kdvAy';
+import { ayEkle } from '../../lib/kdvAy';
+import { kdvFisleriGetir } from '../../lib/kdvDonemi';
 import type { Kategori, ReceiptData, ReceiptRecord } from '../../types/receipt';
 import { trashCutoff } from '../../lib/trash';
 import { supabase } from './client';
-import { chunks, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from './receiptRows';
+import { chunks, doluEkSutunlar, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from './receiptRows';
 import { trashReady } from './schema';
 
 const TABLE = 'receipts';
@@ -129,29 +130,31 @@ export async function getSummary(range?: { from: string; to: string }): Promise<
  */
 export async function getKdvReceipts(range: { from: string; to: string }): Promise<ReceiptRecord[]> {
   const month = range.from.slice(0, 7);
-  const currentMonth = simdikiIstanbulAyi();
-  const filtre = kdvFisFiltresi(month, currentMonth);
+  try {
+    return await kdvFisleriGetir(month, {
+      filtre: (or) => tumSayfalar((bas, son) => supabase.from(TABLE).select('*').or(or).order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id').range(bas, son)),
+      gunler: async (gunler) => {
+        const out: ReceiptRecord[] = [];
+        for (const g of chunks(gunler)) out.push(...(await tumSayfalar((bas, son) => supabase.from(TABLE).select('*').in('tarih', g).order('id').range(bas, son))));
+        return out;
+      },
+    });
+  } catch (e) {
+    console.warn('KDV fiş sorgusu hatası, fallback yapılıyor:', errorMessage(e));
+    // Bu döneme düşen her fişin tarihi dönemin sonuna kadardır; döneme girmeyenleri hesap ayırır
+    return (await getSummary({ from: '2000-01-01', to: `${ayEkle(month, 1)}-01` })).fisler;
+  }
+}
 
+/** Bir sorgunun bütün satırları (sayfa sayfa) */
+async function tumSayfalar(sorgu: (bas: number, son: number) => PromiseLike<{ data: Record<string, unknown>[] | null; error: { message: string } | null }>): Promise<ReceiptRecord[]> {
   const rows: ReceiptRecord[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select('*')
-      .or(filtre)
-      .order('tarih', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id')
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) {
-      console.warn('KDV fiş sorgusu hatası, fallback yapılıyor:', error.message);
-      // Bu döneme düşen her fişin tarihi dönemin sonuna kadardır
-      const fallback = await getSummary({ from: '2000-01-01', to: `${ayEkle(month, 1)}-01` });
-      return fallback.fisler.filter((r) => fisAyaAitMi(r, month, currentMonth));
-    }
+    const { data, error } = await sorgu(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
     rows.push(...(data ?? []).map(toRecord));
-    if (!data || data.length < PAGE_SIZE) break;
+    if (!data || data.length < PAGE_SIZE) return rows;
   }
-  return rows.filter((r) => fisAyaAitMi(r, month, currentMonth));
 }
 
 /** Son `months` ayın aylık toplamları (grafik için; yalnızca gereken sütunlar indirilir). */
@@ -269,7 +272,7 @@ export function invalidateFirmCategories() {
 export async function insertRestoredReceipt(
   userId: string,
   r: Pick<ReceiptRecord, 'firma_adi' | 'tarih' | 'toplam_tutar' | 'kdv_yuzde1' | 'kdv_yuzde10' | 'kdv_yuzde20' | 'kategori' | 'created_at'> &
-    Partial<Pick<ReceiptRecord, 'fis_no' | 'vkn' | 'notlar' | 'etiketler' | 'muhasebe_gonderildi_at'>>,
+    Partial<Pick<ReceiptRecord, 'fis_no' | 'vkn' | 'notlar' | 'etiketler' | 'muhasebe_gonderildi_at' | 'kisisel'>>,
   photo: Uint8Array | null,
 ): Promise<void> {
   let imagePath: string | null = null;
@@ -292,12 +295,7 @@ export async function insertRestoredReceipt(
     kdv_yuzde20: round2(r.kdv_yuzde20),
     kategori: r.kategori,
     image_path: imagePath,
-    // Eski yedeklerde bu alanlar yok: varsa yazılır (006 öncesi veritabanında sütun hatası olmasın)
-    ...(r.fis_no ? { fis_no: r.fis_no } : {}),
-    ...(r.vkn ? { vkn: r.vkn } : {}),
-    ...(r.notlar ? { notlar: r.notlar } : {}),
-    ...(r.etiketler?.length ? { etiketler: r.etiketler } : {}),
-    ...(r.muhasebe_gonderildi_at ? { muhasebe_gonderildi_at: r.muhasebe_gonderildi_at } : {}),
+    ...doluEkSutunlar(r),
     // Sıralama korunsun: fişin ilk eklendiği an
     ...(r.created_at ? { created_at: r.created_at } : {}),
   });
@@ -565,11 +563,7 @@ export async function restoreFromTrash(item: TrashItem): Promise<void> {
     kdv_yuzde20: r.kdv_yuzde20,
     kategori: r.kategori,
     image_path: r.image_path,
-    ...(r.fis_no ? { fis_no: r.fis_no } : {}),
-    ...(r.vkn ? { vkn: r.vkn } : {}),
-    ...(r.notlar ? { notlar: r.notlar } : {}),
-    ...(r.etiketler.length ? { etiketler: r.etiketler } : {}),
-    ...(r.muhasebe_gonderildi_at ? { muhasebe_gonderildi_at: r.muhasebe_gonderildi_at } : {}),
+    ...doluEkSutunlar(r),
   });
   // 23505: fiş zaten geri alınmış (ör. önceki deneme yarım kaldı) → yalnızca çöp kaydı silinir
   if (error && error.code !== '23505') throw new Error(`Geri alınamadı: ${error.message}`);

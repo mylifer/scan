@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { FAALIYET_DISI, isaretFiltresineUyar, isaretGruplari, isaretle, isaretli, isaretNotlari, KDV_DISI, kdvDisiToplam } from '../lib/fisIsareti';
+import { FAALIYET_DISI, isaretFiltresineUyar, isaretGruplari, isaretle, isaretli, isaretNotlari, KDV_DISI } from '../lib/fisIsareti';
+import { kdvDisiToplam } from '../lib/kisisel';
 import { kdvAyHesapla } from '../lib/kdvAy';
 import { MAX_TAGS, parseTags, tagsToInput } from '../lib/receiptExtras';
 import { summarizeReceipts } from '../lib/summary';
@@ -55,12 +56,13 @@ describe('Fiş işaretleri', () => {
     assert.equal(isaretNotlari(k.fis).length, 2);
   });
 
-  it('KDV: işaretli fişin e-Faturası varsa çıkarılmış gibi gösterilmez, başka fişle de eşleşmez', () => {
+  it("KDV: işaretli fişin e-Faturası varsa KDV'si faturanın içinden düşülür", () => {
     const f = { ettn: 'e1', belgeNo: 'e1', tarih: '2026-10-10', unvan: 'F', vkn: '1', tutar: 550, paraBirimi: 'TRY', profil: 'TEMELFATURA', kdv: 50 } as EFatura;
     const k = kdvAyHesapla([f], [], [fis('b', 550, 50, [KDV_DISI])], new Set(), '2026-10', '2026-11');
     assert.equal(k.fis.eslesen, 1);
     assert.equal('kdvDisi' in k.fis, false);
-    assert.equal(k.dusulebilir, 50);
+    assert.deepEqual(k.dahilDegil, { kdv: 50, adet: 1 });
+    assert.equal(k.dusulebilir, 0);
   });
 
   it('işaret yoksa ek alan ve not yok', () => {

@@ -5,16 +5,17 @@ import { errorMessage } from '../lib/errors';
 import { round2 } from '../lib/format';
 import { readCache, writeCache } from '../lib/offlineCache';
 import { getSummary } from '../services/supabase/receiptsRepository';
-import type { ReceiptRecord } from '../types/receipt';
+import type { KisiselKisim, ReceiptRecord } from '../types/receipt';
 import { useAuth } from './useAuth';
 
 /** Önbellekte fiş başına dizi (alan adları tekrar edilmez; ~2 kat daha çok fiş sığar). Fotoğraf yolu gerekmez. */
-type Packed = [string, string, string, string, number, number, number, number, string, string?, string?, string?, string[]?, string?];
+type Packed = [string, string, string, string, number, number, number, number, string, string?, string?, string?, string[]?, string?, (KisiselKisim | null)?];
 const pack = (r: ReceiptRecord): Packed => {
   const p: Packed = [r.id, r.created_at, r.firma_adi, r.tarih, r.toplam_tutar, r.kdv_yuzde1, r.kdv_yuzde10, r.kdv_yuzde20, r.kategori];
   // Ek alanlar yalnızca doluysa yazılır (önbellek küçük kalsın)
-  if (r.fis_no || r.vkn || r.notlar || r.etiketler.length || r.muhasebe_gonderildi_at) p.push(r.fis_no ?? '', r.vkn ?? '', r.notlar ?? '', r.etiketler);
-  if (r.muhasebe_gonderildi_at) p.push(r.muhasebe_gonderildi_at);
+  if (r.fis_no || r.vkn || r.notlar || r.etiketler.length || r.muhasebe_gonderildi_at || r.kisisel) p.push(r.fis_no ?? '', r.vkn ?? '', r.notlar ?? '', r.etiketler);
+  if (r.muhasebe_gonderildi_at || r.kisisel) p.push(r.muhasebe_gonderildi_at ?? '');
+  if (r.kisisel) p.push(r.kisisel);
   return p;
 };
 const unpack = (p: Packed): ReceiptRecord => ({
@@ -34,6 +35,7 @@ const unpack = (p: Packed): ReceiptRecord => ({
   notlar: p[11] || null,
   etiketler: p[12] ?? [],
   muhasebe_gonderildi_at: p[13] || null,
+  kisisel: p[14] ?? null,
 });
 
 /**

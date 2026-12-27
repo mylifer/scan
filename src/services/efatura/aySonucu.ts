@@ -1,4 +1,4 @@
-import { aySonucu } from '../../lib/devredenKdv';
+import { type AySonucu, aySonucu } from '../../lib/devredenKdv';
 import { ayAraligi } from '../../lib/efaturaOzet';
 import { ayEkle } from '../../lib/kdvAy';
 import { FIS_TIMEOUT_MS, QNB_TIMEOUT_MS } from '../../lib/kdvYukle';
@@ -7,7 +7,7 @@ import { getKdvReceipts } from '../supabase/receiptsRepository';
 import { donemGetir, kaliciDonemOku, qnbDurum } from './donemCache';
 
 /** Bir ayın devredensiz KDV sonucu (devreden KDV zinciri için); e-Faturaları alınamıyorsa null */
-export function ayKdvSonucu(ay: string, haric: ReadonlySet<string>): Promise<number | null> {
+export function ayKdvSonucu(ay: string, haric: ReadonlySet<string>): Promise<AySonucu | null> {
   return aySonucu(
     ay,
     {
@@ -17,12 +17,12 @@ export function ayKdvSonucu(ay: string, haric: ReadonlySet<string>): Promise<num
         // QNB girişi başarısızsa hesap kilitlenmesin: yalnızca kayıtlı sonuç kullanılır
         if (!qnbDurum.loginFailed) {
           try {
-            return (await withTimeout(donemGetir(yon, from, to), QNB_TIMEOUT_MS, 'QNB')).faturalar;
+            return await withTimeout(donemGetir(yon, from, to), QNB_TIMEOUT_MS, 'QNB');
           } catch {
             // kayıtlı sonuca düşülür
           }
         }
-        return (await kaliciDonemOku(yon, from))?.donem.faturalar ?? null;
+        return (await kaliciDonemOku(yon, from))?.donem ?? null;
       },
     },
     haric,

@@ -7,7 +7,7 @@ import { oncekiGelenleriGetir } from './kdvYukle';
  */
 export interface AyFaturalari<F> {
   faturalar: F[];
-  /** Ne QNB'den ne kayıttan alınabilen aylar (yükleme sürerken henüz gelmeyenler dahil değildir) */
+  /** Ne QNB'den ne kayıttan alınabilen ya da listesi eksik olabilen aylar (yükleme sürerken henüz gelmeyenler dahil değildir) */
   eksikAylar: string[];
   yukleniyor: boolean;
 }
@@ -20,7 +20,7 @@ const TAZE_AY = 2;
 export async function aylariGetir<F>(
   aylar: readonly string[],
   simdikiAy: string,
-  kaynak: { getir: (ay: string) => Promise<{ faturalar: F[] }>; kayitli: (ay: string) => Promise<F[] | null> | F[] | null; qnbMs?: number },
+  kaynak: { getir: (ay: string) => Promise<{ faturalar: F[]; uyari?: string }>; kayitli: (ay: string) => Promise<F[] | null> | F[] | null; qnbMs?: number },
   onDurum: (d: AyFaturalari<F>) => void,
 ): Promise<AyFaturalari<F>> {
   const eldeki = new Map<string, F[]>();
@@ -43,7 +43,7 @@ export async function aylariGetir<F>(
       parca.map(async (ay) => {
         const r = await oncekiGelenleriGetir<F>([ay], { getir: kaynak.getir, kayitli: kaynak.kayitli, qnbMs: kaynak.qnbMs });
         if (r.eksikAylar.length) eksik.push(ay);
-        else eldeki.set(ay, r.faturalar);
+        if (r.faturalar.length || !r.eksikAylar.length) eldeki.set(ay, r.faturalar);
       }),
     );
     onDurum({ faturalar: topla(), eksikAylar: [...eksik], yukleniyor: true });

@@ -34,7 +34,7 @@ export function receiptMatcher(query: string): (r: Searchable) => boolean {
     if (!isAmount) return false;
     // Fiş no ve VKN rakamla aranır (tutarla aynı girdi biçimi)
     if (/^\d{3,}$/.test(digits) && (r.fis_no?.includes(digits) || r.vkn?.includes(digits))) return true;
-    const amount = r.toplam_tutar.toFixed(2); // "1500.00"
+    const amount = Math.abs(r.toplam_tutar).toFixed(2); // "1500.00"
     return amount.startsWith(typed) || amount.replace('.', ',').startsWith(digits);
   };
 }

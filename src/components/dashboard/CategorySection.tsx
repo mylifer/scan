@@ -36,7 +36,7 @@ export function CategorySection({ items, selected, onSelect }: Props) {
             key={k.kategori}
             icon={{ sf: meta.sf, ion: meta.ion, color: theme[meta.color] as string }}
             title={meta.label}
-            value={`${formatTL(k.toplam)}  ·  %${total ? Math.round((k.toplam / total) * 100) : 0}`}
+            value={`${formatTL(k.toplam)}  ·  %${total > 0 ? Math.max(0, Math.round((k.toplam / total) * 100)) : 0}`}
             onPress={() => {
               haptics.select();
               onSelect(selected === k.kategori ? null : k.kategori);

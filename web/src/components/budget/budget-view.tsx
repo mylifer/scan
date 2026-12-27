@@ -36,7 +36,7 @@ export function BudgetView() {
 
   // Kategori bazında dağılım
   const categoryBreakdown = useMemo(
-    () => giderKategorileri(liste?.giderler ?? []).map((k) => ({ ...k, percent: totalSpent > 0 ? (k.toplam / totalSpent) * 100 : 0 })),
+    () => giderKategorileri(liste?.giderler ?? []).map((k) => ({ ...k, percent: totalSpent > 0 ? Math.max(0, (k.toplam / totalSpent) * 100) : 0 })),
     [liste, totalSpent],
   );
 

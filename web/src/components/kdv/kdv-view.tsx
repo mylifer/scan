@@ -5,9 +5,10 @@ import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc }
 import { isaretNotlari } from "@shared/lib/fisIsareti";
 import { formatTL } from "@shared/lib/format";
 import { haricKumesi, haricNotu } from "@shared/lib/haricFaturalar";
-import { ayEkle, devredenFisAylari, kdvAyAyrintisi } from "@shared/lib/kdvAy";
-import { faturaListesi, fisListesi, type KdvListe, SAYILMAYAN } from "@shared/lib/kdvListe";
-import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir } from "@shared/lib/kdvYukle";
+import { ayEkle, devredenFisAylari, devredenIadeAylari, kdvAyAyrintisi } from "@shared/lib/kdvAy";
+import { ONCEKI_YOK, type OncekiFaturalar, oncekiFaturalariGetir } from "@shared/lib/kdvDonemi";
+import { faturaListesi, fisListesi, type KdvListe, kdvUyarilari, sayilanFisler, SAYILMAYAN } from "@shared/lib/kdvListe";
+import { FIS_TIMEOUT_MS, kdvVerileriniGetir } from "@shared/lib/kdvYukle";
 import { faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { withTimeout } from "@shared/lib/retry";
 import { todayIso } from "@shared/lib/taxCalendar";
@@ -32,7 +33,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ayOffset, fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
 import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
 import { saveHaric } from "@/lib/haric";
-import { ayKdvSonucu, kayitliGelen } from "@/lib/kdv-donemi";
+import { ayKdvSonucu, kayitliFaturalar } from "@/lib/kdv-donemi";
 import { listReceiptsForKdv } from "@/lib/receipts";
 import { useUserExtras } from "@/lib/user-extras";
 import { DevredenDialog } from "./devreden-dialog";
@@ -50,8 +51,10 @@ export function KdvView() {
     gelen: EFatura[];
     giden: EFatura[];
     fisler: ReceiptRecord[];
-    /** Devreden fişlerin kendi aylarındaki gelen e-Faturalar (yalnızca eşleştirme için) */
-    oncekiGelen: EFatura[];
+    /** Geç gönderilen fişlerin kendi aylarındaki e-Faturalar (yalnızca eşleştirme için) */
+    onceki: OncekiFaturalar;
+    /** QNB'nin "liste eksik olabilir" uyarıları */
+    uyarilar: string[];
     error: string | null;
     /** e-Faturalar QNB'den güncelleniyor ya da alınamadı; `at`: gösterilen kayıtlı sonucun zamanı */
     qnb: { durum: "yukleniyor" | "hata"; at: number | null; mesaj?: string } | null;
@@ -61,7 +64,8 @@ export function KdvView() {
     gelen: [],
     giden: [],
     fisler: [],
-    oncekiGelen: [],
+    onceki: ONCEKI_YOK,
+    uyarilar: [],
     error: null,
     qnb: null,
   });
@@ -86,14 +90,19 @@ export function KdvView() {
       const fisler = await withTimeout(listReceiptsForKdv({ from: monthInfo.baslangic, to }), FIS_TIMEOUT_MS, "Fiş sorgusu");
       if (iptal()) return;
       // Devreden fişler kendi aylarının e-Faturalarıyla eşleştirilir (aynı KDV iki kez indirilmesin)
-      const oncekiAylar = devredenFisAylari(fisler, monthInfo.baslangic.slice(0, 7));
+      const ay = monthInfo.baslangic.slice(0, 7);
       setState({
         key,
         loading: false,
         gelen: kGelen?.data.faturalar ?? [],
         giden: kGiden?.data.faturalar ?? [],
         fisler,
-        oncekiGelen: oncekiAylar.flatMap((m) => kayitliGelen(m) ?? []),
+        onceki: {
+          gelen: devredenFisAylari(fisler, ay).flatMap((m) => kayitliFaturalar("gelen", m) ?? []),
+          giden: devredenIadeAylari(fisler, ay).flatMap((m) => kayitliFaturalar("giden", m) ?? []),
+          eksikAylar: [],
+        },
+        uyarilar: [],
         error: null,
         qnb: { durum: "yukleniyor", at: kayitliAt },
       });
@@ -103,9 +112,9 @@ export function KdvView() {
           giden: () => fetchDonemFaturalar("giden", offset, force),
           fisler: async () => fisler,
         }),
-        oncekiGelenleriGetir(oncekiAylar, {
-          getir: (m) => fetchDonemFaturalar("gelen", ayOffset(m)),
-          kayitli: kayitliGelen,
+        oncekiFaturalariGetir(fisler, ay, {
+          getir: (yon, m) => fetchDonemFaturalar(yon, ayOffset(m)),
+          kayitli: kayitliFaturalar,
         }),
       ]);
       if (iptal()) return;
@@ -116,7 +125,8 @@ export function KdvView() {
         gelen: v.gelenOk ? v.gelen : (kGelen?.data.faturalar ?? []),
         giden: v.gidenOk ? v.giden : (kGiden?.data.faturalar ?? []),
         fisler,
-        oncekiGelen: onceki.faturalar,
+        onceki,
+        uyarilar: v.uyarilar,
         error: null,
         qnb: mesaj ? { durum: "hata", at: kayitliAt, mesaj } : null,
       });
@@ -128,7 +138,7 @@ export function KdvView() {
       if (iptal()) return;
       const msg = err instanceof Error ? err.message : "KDV verileri yüklenemedi.";
       toast.danger(msg);
-      setState({ key, loading: false, gelen: [], giden: [], fisler: [], oncekiGelen: [], error: msg, qnb: null });
+      setState({ key, loading: false, gelen: [], giden: [], fisler: [], onceki: ONCEKI_YOK, uyarilar: [], error: msg, qnb: null });
     }
   }, [activeKey, monthInfo.baslangic, offset]);
 
@@ -182,8 +192,8 @@ export function KdvView() {
   // KDV hesaplaması
   const sonucu = useMemo(() => {
     if (state.key !== activeKey) return null;
-    return kdvAyAyrintisi(state.gelen, state.giden, state.fisler, haric, monthInfo.baslangic.slice(0, 7), undefined, state.oncekiGelen);
-  }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.oncekiGelen, monthInfo.baslangic, haric]);
+    return kdvAyAyrintisi(state.gelen, state.giden, state.fisler, haric, monthInfo.baslangic.slice(0, 7), undefined, state.onceki.gelen, state.onceki.giden);
+  }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.onceki, monthInfo.baslangic, haric]);
   const kdv = sonucu?.ozet ?? null;
   const listeler = sonucu?.listeler;
   /** Bu aydaki, kullanıcının yine de saydırdığı olağan dışı faturalar */
@@ -468,7 +478,7 @@ export function KdvView() {
                 <ListeAc
                   ikon={<Receipt className="size-3.5" />}
                   ad={`${(kdv?.fis.devredenler?.length ?? 0) > 0 ? `${ayAdi} Fişleri` : "Taranan POS Fişleri"} (${kdv?.fis.buAyAdet ?? kdv?.fis.adet ?? 0})`}
-                  onPress={listeler?.fisler[hedefAy]?.length ? () => setListe(fisListesi(`${ayAdi} Fişleri`, listeler.fisler[hedefAy])) : undefined}
+                  onPress={listeler?.fisler[hedefAy]?.length ? () => setListe(sayilanFisler(`${ayAdi} Fişleri`, listeler.fisler[hedefAy])) : undefined}
                 />
                 <span className="font-medium tabular-nums">
                   {loading ? <Skeleton className="h-4 w-20" /> : `${formatTL(kdv?.fis.buAyKdv ?? kdv?.fis.kdv ?? 0)}`}
@@ -481,7 +491,7 @@ export function KdvView() {
                   <ListeAc
                     ikon={<Clock className="size-3.5 text-amber-500" />}
                     ad={`${d.etiket} (${d.adet})`}
-                    onPress={() => setListe(fisListesi(d.etiket, listeler?.fisler[d.ay]))}
+                    onPress={() => setListe(sayilanFisler(d.etiket, listeler?.fisler[d.ay]))}
                   />
                   <span className="font-medium tabular-nums text-foreground">
                     {formatTL(d.kdv)}
@@ -497,6 +507,16 @@ export function KdvView() {
                   </span>
                 </div>
               )}
+
+              {kdv?.dahilDegil ? (
+                <div className="flex justify-between text-muted">
+                  <ListeAc
+                    ad={`Faturası olup indirmedikleriniz (${kdv.dahilDegil.adet})`}
+                    onPress={() => setListe(fisListesi("Faturası Olup İndirmedikleriniz", listeler?.dahilDegil, SAYILMAYAN.dahilDegil))}
+                  />
+                  <span className="tabular-nums">{formatTL(-kdv.dahilDegil.kdv)}</span>
+                </div>
+              ) : null}
 
               <div className="border-t pt-2 flex justify-between font-semibold">
                 <span>Toplam Düşülebilir KDV:</span>
@@ -516,7 +536,7 @@ export function KdvView() {
               </div>
             ) : null}
 
-            {kdv && [...isaretNotlari(kdv.fis), ...(faturaNotu ? [faturaNotu] : [])].map((not) => (
+            {kdv && [...kdvUyarilari(kdv, { eksikEslesmeAylari: state.onceki.eksikAylar, qnbUyarilari: state.uyarilar }), ...isaretNotlari(kdv.fis), faturaNotu].filter((n): n is string => !!n).map((not) => (
               <div key={not} className="flex items-center gap-1.5 text-xs text-muted">
                 <Flag className="size-3.5 shrink-0 text-amber-500" />
                 <span>{not}</span>

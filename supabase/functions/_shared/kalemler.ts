@@ -100,8 +100,10 @@ export function kalemToplami(kalemler: readonly FisKalemi[]): number {
  * bazı satırlar eksik/yanlış okunmuştur. Kalem yoksa false.
  */
 export function kalemlerTutarli(kalemler: readonly FisKalemi[], toplamTutar: number): boolean {
-  if (!kalemler.length || !(toplamTutar > 0)) return false;
-  return Math.abs(kalemToplami(kalemler) - toplamTutar) <= Math.max(1, toplamTutar * 0.01);
+  // İade fişinde toplam eksidir; tutarların büyüklüğü karşılaştırılır
+  const toplam = Math.abs(toplamTutar);
+  if (!kalemler.length || !(toplam > 0)) return false;
+  return Math.abs(Math.abs(kalemToplami(kalemler)) - toplam) <= Math.max(1, toplam * 0.01);
 }
 
 /** Faaliyet dışı kalemlerin toplamı */

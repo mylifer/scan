@@ -1,6 +1,6 @@
 import type { FaaliyetDurumu } from '../../supabase/functions/_shared/faaliyet';
 import type { ReceiptRecord } from '../types/receipt';
-import { formatTL, round2 } from './format';
+import { formatTL } from './format';
 import { normalizeForSearch } from './search';
 
 /**
@@ -40,8 +40,13 @@ export const kismenFaaliyetDisi = (r: Etiketli) => !isaretli(r, FAALIYET_DISI) &
 /** İşaretli ya da (faaliyet dışı için) kısmen işaretli: süzgeçte görünür ve "Kaldır" ile temizlenebilir */
 export const isaretiVar = (r: Etiketli, isaret: FisIsareti) => isaretli(r, isaret) || (isaret === FAALIYET_DISI && kismenFaaliyetDisi(r));
 
+/** Kişisel kısmı ayrılmış fişin rozeti */
+export const KISISEL_ETIKETI = 'Bir kısmı kişisel';
+
 /** Fişin işaret adları (listelerde satırın başında yazılır) */
-export const isaretAdlari = (r: Etiketli): string[] => [
+export const isaretAdlari = (r: Etiketli & Partial<Pick<ReceiptRecord, 'toplam_tutar' | 'kisisel'>>): string[] => [
+  ...((r.toplam_tutar ?? 0) < 0 ? ['İade'] : []),
+  ...(r.kisisel ? [KISISEL_ETIKETI] : []),
   ...(isaretli(r, KDV_DISI) ? [ISARET_ETIKETLERI[KDV_DISI]] : []),
   ...(isaretli(r, FAALIYET_DISI) ? [ISARET_ETIKETLERI[FAALIYET_DISI]] : kismenFaaliyetDisi(r) ? [KISMEN_ETIKETI] : []),
 ];
@@ -72,21 +77,18 @@ export function isaretGruplari(rows: readonly { id: string; etiketler: string[] 
   return [...gruplar.values()];
 }
 
-/** "KDV'ye dahil değil" işaretli fişlerin KDV toplamı: özetlerdeki "KDV alacağı" bu kadar azdır */
-export const kdvDisiToplam = (rows: readonly (Etiketli & Pick<ReceiptRecord, 'toplam_kdv'>)[]) =>
-  round2(rows.reduce((a, r) => a + (isaretli(r, KDV_DISI) ? r.toplam_kdv : 0), 0));
-
 export type IsaretFiltresi = 'all' | FisIsareti;
 
 export const isaretFiltresineUyar = (r: Etiketli, filtre: IsaretFiltresi) => filtre === 'all' || isaretiVar(r, filtre);
 
 /** KDV sayfasındaki açıklamalar (mobil + web); yoksa boş metin */
-export function isaretNotlari(fis: { kdvDisi?: { kdv: number; adet: number }; faaliyetDisi?: { kdv: number; adet: number }; faaliyetKismen?: number }): string[] {
+export function isaretNotlari(fis: { kdvDisi?: { kdv: number; adet: number }; faaliyetDisi?: { kdv: number; adet: number }; faaliyetKismen?: number; kisisel?: { kdv: number; adet: number } }): string[] {
   return [
     fis.kdvDisi ? `"${ISARET_ETIKETLERI[KDV_DISI]}" işaretli ${fis.kdvDisi.adet} fişin KDV'si (${formatTL(fis.kdvDisi.kdv)}) sayılmadı.` : '',
+    fis.kisisel ? `${fis.kisisel.adet} fişin kişisel kısmının KDV'si (${formatTL(fis.kisisel.kdv)}) sayılmadı.` : '',
     fis.faaliyetDisi
       ? `"${ISARET_ETIKETLERI[FAALIYET_DISI]}" işaretli ${fis.faaliyetDisi.adet} fişin KDV'si (${formatTL(fis.faaliyetDisi.kdv)}) hesaba dahil. Muhasebeciniz kabul etmiyorsa bu fişleri "${ISARET_ETIKETLERI[KDV_DISI]}" olarak işaretleyin.`
       : '',
-    fis.faaliyetKismen ? `${fis.faaliyetKismen} fişte yalnızca bazı ürünler faaliyet dışı görünüyor; bu fişlerin KDV'si hesaba dahil.` : '',
+    fis.faaliyetKismen ? `${fis.faaliyetKismen} fişte yalnızca bazı ürünler faaliyet dışı görünüyor; bu fişlerin KDV'si hesaba dahil. İsterseniz fişi açıp o ürünleri "Kişisel kısım" olarak ayırın.` : '',
   ].filter(Boolean);
 }

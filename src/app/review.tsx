@@ -9,6 +9,7 @@ import { HeaderTextButton } from '../components/ui/HeaderButton';
 import { ListRow, ListSection } from '../components/ui/List';
 import { showAlert } from '../lib/alert';
 import { confirmIfDuplicate } from '../lib/confirmDuplicate';
+import { confirmTutar } from '../lib/confirmTutar';
 import { capitalizeTr, monthRange } from '../lib/format';
 import { haptics } from '../lib/haptics';
 import { getPendingPhoto } from '../lib/pendingPhoto';
@@ -80,6 +81,7 @@ export default function ReviewScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
+        if (!(await confirmTutar(values))) return;
         if (!(await confirmIfDuplicate(data, undefined, photo?.uri ?? null))) return;
         const { record, imageWarning } = await saveReceipt(data, archiveUri.current);
         allowLeave();

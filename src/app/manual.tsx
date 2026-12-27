@@ -10,6 +10,7 @@ import { Card, CardContent } from '../components/web/Card';
 import { WebPageHeader } from '../components/web/PageHeader';
 import { showAlert } from '../lib/alert';
 import { confirmIfDuplicate } from '../lib/confirmDuplicate';
+import { confirmTutar } from '../lib/confirmTutar';
 import { errorMessage } from '../lib/errors';
 import type { GibQrData } from '../lib/gibQr';
 import { haptics } from '../lib/haptics';
@@ -112,6 +113,7 @@ export default function ManualReceiptScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
+        if (!(await confirmTutar(values))) return;
         if (!(await confirmIfDuplicate(data))) return;
         await saveReceipt(data);
         haptics.success();

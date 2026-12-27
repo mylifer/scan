@@ -14,9 +14,10 @@ import { errorMessage } from '../../../lib/errors';
 import { isaretNotlari } from '../../../lib/fisIsareti';
 import { capitalizeTr, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';
-import { faturaListesi, fisListesi, type KdvListe, kdvListeSec, listeBos, SAYILMAYAN } from '../../../lib/kdvListe';
+import { faturaListesi, fisListesi, type KdvListe, kdvListeSec, kdvUyarilari, listeBos, sayilanFisler, SAYILMAYAN } from '../../../lib/kdvListe';
 import { useWide } from '../../../lib/layout';
-import { devredenFisAylari, kdvAyAyrintisi } from '../../../lib/kdvAy';
+import { devredenFisAylari, devredenIadeAylari, kdvAyAyrintisi } from '../../../lib/kdvAy';
+import { type FaturaYonu, oncekiFaturalariGetir } from '../../../lib/kdvDonemi';
 import { todayIso } from '../../../lib/taxCalendar';
 import { fontFamily, tabular, type as t, useShadcnTheme, useTheme } from '../../../lib/theme';
 import { Badge } from '../../../components/web/Badge';
@@ -29,7 +30,7 @@ import { faturaIsaretNotu } from '../../../services/efatura/faturaIsaretleri';
 import { faturaIsaretDeposu } from '../../../services/efatura/isaretDeposu';
 import { type EFatura, EFaturaError } from '../../../services/efatura/qnbEfatura';
 import { getKdvReceipts } from '../../../services/supabase/receiptsRepository';
-import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir } from '../../../lib/kdvYukle';
+import { FIS_TIMEOUT_MS, kdvVerileriniGetir } from '../../../lib/kdvYukle';
 import { withTimeout } from '../../../lib/retry';
 
 /** Ayın ilk ve son günü (QNB'de bitiş dahil) ve fiş sorgusu için bir sonraki ayın ilk günü */
@@ -54,6 +55,10 @@ export default function KdvScreen() {
   /** Aya göre gelen e-Faturalar (faaliyet işareti notu için; toplamdan çıkarılanlar hariç) */
   const [gelenler, setGelenler] = useState<Record<string, EFatura[]>>({});
   const isaret = useFaturaIsaretleri();
+  /** Aya göre: geç gönderilen fişlerin e-Faturaları alınamayan ayları */
+  const [eslesmeEksik, setEslesmeEksik] = useState<Record<string, string[]>>({});
+  /** Aya göre: QNB'nin "liste eksik olabilir" uyarıları */
+  const [qnbUyarilari, setQnbUyarilari] = useState<Record<string, string[]>>({});
   const [hatalar, setHatalar] = useState<Record<string, { message: string; login: boolean }>>({});
   const [yukleniyor, setYukleniyor] = useState<string | null>(null);
   /**
@@ -87,12 +92,12 @@ export default function KdvScreen() {
         ]);
         const kayitliAt = kGelen && kGiden ? Math.min(kGelen.at, kGiden.at) : null;
         // Devreden fişler kendi aylarının e-Faturalarıyla eşleştirilir (aynı KDV iki kez indirilmesin)
-        const oncekiAylar = devredenFisAylari(fisler, ayKodu);
-        const kayitliOnceki = async (m: string) => (await kaliciDonemOku('gelen', `${m}-01`))?.donem.faturalar ?? null;
-        const kOnceki = (await Promise.all(oncekiAylar.map(kayitliOnceki))).flatMap((x) => x ?? []);
+        const kayitliOnceki = async (yon: FaturaYonu, m: string) => (await kaliciDonemOku(yon, `${m}-01`))?.donem.faturalar ?? null;
+        const kayitlilar = async (yon: FaturaYonu, aylar: string[]) => (await Promise.all(aylar.map((m) => kayitliOnceki(yon, m)))).flatMap((x) => x ?? []);
+        const [kOnceki, kOncekiGiden] = await Promise.all([kayitlilar('gelen', devredenFisAylari(fisler, ayKodu)), kayitlilar('giden', devredenIadeAylari(fisler, ayKodu))]);
         setSonuclar((s) => ({
           ...s,
-          [a.from]: kdvAyAyrintisi(kGelen?.donem.faturalar ?? [], kGiden?.donem.faturalar ?? [], fisler, haric, ayKodu, undefined, kOnceki),
+          [a.from]: kdvAyAyrintisi(kGelen?.donem.faturalar ?? [], kGiden?.donem.faturalar ?? [], fisler, haric, ayKodu, undefined, kOnceki, kOncekiGiden),
         }));
         setHatalar(({ [a.from]: _, ...rest }) => rest);
         // QNB girişi daha önce başarısız olduysa (hesap kilitlenmesin) yalnızca canlı QNB sorgusu atlanır
@@ -112,17 +117,19 @@ export default function KdvScreen() {
             giden: () => donemGetir('giden', a.from, a.to, yenile),
             fisler: async () => fisler,
           }),
-          oncekiGelenleriGetir(oncekiAylar, {
-            getir: (m) => {
+          oncekiFaturalariGetir(fisler, ayKodu, {
+            getir: (yon, m) => {
               const g = ayGunleri(m);
-              return donemGetir('gelen', g.from, g.to);
+              return donemGetir(yon, g.from, g.to);
             },
             kayitli: kayitliOnceki,
           }),
         ]);
         const gelen = v.gelenOk ? v.gelen : (kGelen?.donem.faturalar ?? []);
         const giden = v.gidenOk ? v.giden : (kGiden?.donem.faturalar ?? []);
-        setSonuclar((s) => ({ ...s, [a.from]: kdvAyAyrintisi(gelen, giden, fisler, haric, ayKodu, undefined, onceki.faturalar) }));
+        setSonuclar((s) => ({ ...s, [a.from]: kdvAyAyrintisi(gelen, giden, fisler, haric, ayKodu, undefined, onceki.gelen, onceki.giden) }));
+        setQnbUyarilari((s) => ({ ...s, [a.from]: v.uyarilar }));
+        setEslesmeEksik((s) => ({ ...s, [a.from]: onceki.eksikAylar }));
         const sayilan = gelen.filter((f) => !haric.has(f.ettn.toLowerCase()));
         setGelenler((s) => ({ ...s, [a.from]: sayilan }));
         void faturaIsaretDeposu.yukle(sayilan, v.gelenOk && !v.qnbHatasi);
@@ -292,19 +299,20 @@ export default function KdvScreen() {
               { ad: `Gelen e-Faturalar (${kdv.gelenEfatura.adet})`, tutar: kdv.gelenEfatura.kdv, liste: faturaListesi('Gelen e-Faturalar', listeler!.gelen, 'gelen') },
               ...(kdv.fis.devredenler && kdv.fis.devredenler.length > 0
                 ? [
-                    { ad: `${ayAdi} Fişleri (${kdv.fis.buAyAdet ?? 0})`, tutar: kdv.fis.buAyKdv ?? 0, liste: fisListesi(`${ayAdi} Fişleri`, listeler!.fisler[ay.from.slice(0, 7)]) },
+                    { ad: `${ayAdi} Fişleri (${kdv.fis.buAyAdet ?? 0})`, tutar: kdv.fis.buAyKdv ?? 0, liste: sayilanFisler(`${ayAdi} Fişleri`, listeler!.fisler[ay.from.slice(0, 7)]) },
                     ...kdv.fis.devredenler.map((d) => ({
                       ad: `${d.etiket} (${d.adet})`,
                       tutar: d.kdv,
-                      liste: fisListesi(d.etiket, listeler!.fisler[d.ay]),
+                      liste: sayilanFisler(d.etiket, listeler!.fisler[d.ay]),
                     })),
                   ]
-                : [{ ad: `Taranan fişler (${kdv.fis.adet})`, tutar: kdv.fis.kdv, liste: fisListesi('Taranan Fişler', Object.values(listeler!.fisler).flat()) }]),
+                : [{ ad: `Taranan fişler (${kdv.fis.adet})`, tutar: kdv.fis.kdv, liste: sayilanFisler('Taranan Fişler', Object.values(listeler!.fisler).flat()) }]),
               ...(kdv.iade.adet ? [{ ad: `İade ettiğim alışlar (${kdv.iade.adet})`, tutar: -kdv.iade.kdv, liste: faturaListesi('İade Ettiğim Alışlar', listeler!.iade, 'giden') }] : []),
+              ...(kdv.dahilDegil ? [{ ad: `Faturası olup indirmedikleriniz (${kdv.dahilDegil.adet})`, tutar: -kdv.dahilDegil.kdv, liste: fisListesi('Faturası Olup İndirmedikleriniz', listeler!.dahilDegil, SAYILMAYAN.dahilDegil) }] : []),
             ]}
             not={[
+              ...kdvUyarilari(kdv, { eksikEslesmeAylari: eslesmeEksik[ay.from], qnbUyarilari: qnbUyarilari[ay.from] }),
               kdv.fis.eslesen ? `${kdv.fis.eslesen} fiş bir e-Faturayla aynı alışveriş olduğu için iki kez sayılmadı.` : '',
-              kdv.gelenEfatura.eksik ? `${kdv.gelenEfatura.eksik} e-Faturanın KDV bilgisi QNB'den gelmedi.` : '',
               kdv.iade.adet ? 'Kestiğim iade faturalarının KDV\'si, o alışları daha önce indirdiğim için buradan düşüldü.' : '',
               kdv.fis.suresiGecen
                 ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`

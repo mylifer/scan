@@ -1,17 +1,20 @@
 import type { EFatura } from '../../supabase/functions/qnb-efatura/soap';
 import type { Kategori, ReceiptRecord } from '../types/receipt';
+import { eslestir, tekilFaturalar, type Yon } from './eslestirme';
 import { round2 } from './format';
-import { ayniAlisveris } from './kdvAy';
 import { firmKey } from './search';
 
 /**
  * Ortak giderler: fişler + gelen e-Faturalar. Aynı alışverişin hem fişi hem e-Faturası varsa bir kez sayılır
  * (KDV hesabıyla aynı eşleştirme). İptal/taslak faturalar, müşteriden gelen iadeler (satışın iptali, gider değil) ve
- * TL olmayan faturalar toplama katılmaz.
+ * TL olmayan faturalar toplama katılmaz. İade fişleri ve benim kestiğim iade faturaları (geri verdiğim alışlar) eksi
+ * tutarla girer. Kişisel kısım toplamda kalır.
  */
 export interface Gider {
   id: string;
   kaynak: 'fis' | 'efatura';
+  /** Faturanın yönü: iade ettiğim alış 'giden' faturadır */
+  yon: Yon;
   tarih: string;
   firma: string;
   vkn: string | null;
@@ -64,38 +67,28 @@ export function faturaKategorisi(f: Satici, secilen: SaticiKategorileri, ogrenil
   return secilen.get(k) ?? ogrenilen.get(k) ?? ogrenilen.get(firmKey(f.unvan)) ?? VARSAYILAN_KATEGORI;
 }
 
-const giderFaturasi = (f: EFatura) => !f.iptal && !f.taslak && f.tip !== 'IADE';
+const giderFaturasi = (f: EFatura, yon: Yon) => !f.iptal && !f.taslak && (f.tip === 'IADE') === (yon === 'giden');
 
 export function giderleriBirlestir(
   fisler: readonly ReceiptRecord[],
   gelen: readonly EFatura[],
   secilen: SaticiKategorileri = new Map(),
   ogrenilen: SaticiKategorileri = new Map(),
+  giden: readonly EFatura[] = [],
 ): GiderListesi {
-  const gorulen = new Set<string>();
-  const adaylar: EFatura[] = [];
-  let dovizli = 0;
-  for (const f of gelen) {
-    const k = (f.ettn || `${f.belgeNo}|${f.tarih}`).toLowerCase();
-    if (!giderFaturasi(f) || gorulen.has(k)) continue;
-    gorulen.add(k);
-    if (f.paraBirimi !== 'TRY') dovizli += 1;
-    else adaylar.push(f);
-  }
-  // Eşleşme aynı gün ister: faturalar güne göre ayrılır (yıllık görünümde de hızlı)
-  const gunler = new Map<string, EFatura[]>();
-  for (const f of adaylar) {
-    const g = gunler.get(f.tarih);
-    if (g) g.push(f);
-    else gunler.set(f.tarih, [f]);
-  }
-  const eslesenler = new Set<EFatura>();
+  const gelenler = tekilFaturalar(gelen).filter((f) => giderFaturasi(f, 'gelen'));
+  const iadeler = tekilFaturalar(giden).filter((f) => giderFaturasi(f, 'giden'));
+  const tl = (f: EFatura) => f.paraBirimi === 'TRY';
+  const adaylar = [...gelenler.filter(tl).map((f) => ({ f, yon: 'gelen' as Yon })), ...iadeler.filter(tl).map((f) => ({ f, yon: 'giden' as Yon }))];
+  const dovizli = gelenler.length + iadeler.length - adaylar.length;
+  const eslesmeler = eslestir(fisler, gelenler, iadeler);
+  const eslesenler = new Set([...eslesmeler.values()].map((e) => e.fatura));
   const giderler: Gider[] = fisler.map((r) => {
-    const es = gunler.get(r.tarih)?.find((f) => !eslesenler.has(f) && ayniAlisveris(r, f));
-    if (es) eslesenler.add(es);
+    const es = eslesmeler.get(r.id);
     return {
       id: r.id,
       kaynak: 'fis',
+      yon: es?.yon ?? 'gelen',
       tarih: r.tarih,
       firma: r.firma_adi,
       vkn: r.vkn,
@@ -103,20 +96,22 @@ export function giderleriBirlestir(
       tutar: r.toplam_tutar,
       kdv: r.toplam_kdv,
       fis: r,
-      ...(es ? { fatura: es } : {}),
+      ...(es ? { fatura: es.fatura } : {}),
     };
   });
-  for (const f of adaylar) {
+  for (const { f, yon } of adaylar) {
     if (eslesenler.has(f)) continue;
+    const isaret = yon === 'giden' ? -1 : 1;
     giderler.push({
       id: `efatura:${f.ettn || f.belgeNo}`,
       kaynak: 'efatura',
+      yon,
       tarih: f.tarih,
       firma: f.unvan,
       vkn: f.vkn || null,
       kategori: faturaKategorisi(f, secilen, ogrenilen),
-      tutar: f.tutar,
-      kdv: f.kdv ?? 0,
+      tutar: isaret * f.tutar,
+      kdv: isaret * (f.kdv ?? 0),
       fatura: f,
     });
   }
@@ -145,7 +140,7 @@ export function giderKategorileri(giderler: readonly Gider[]): { kategori: Kateg
 /** Toplamın neleri kapsadığı (ekranlarda toplamın altında) */
 export function giderNotu(l: Pick<GiderListesi, 'eslesen' | 'dovizli'>, eksikAylar: number): string | null {
   const n = [
-    eksikAylar ? `${eksikAylar > 1 ? `${eksikAylar} ayın ` : ''}e-Faturaları alınamadı; toplam eksik olabilir.` : '',
+    eksikAylar ? `${eksikAylar > 1 ? `${eksikAylar} ayın ` : ''}e-Faturaları tam alınamadı; toplam eksik olabilir.` : '',
     l.eslesen ? `${l.eslesen} alışverişin hem fişi hem e-Faturası var; bir kez sayıldı.` : '',
     l.dovizli ? `${l.dovizli} dövizli fatura toplama katılmadı.` : '',
   ].filter(Boolean);

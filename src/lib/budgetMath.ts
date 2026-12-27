@@ -1,3 +1,5 @@
+import { round2 } from './format';
+
 export interface BudgetStatus {
   /** Harcanan / bütçe (1 = %100) */
   ratio: number;
@@ -10,11 +12,12 @@ export interface BudgetStatus {
 
 /** Aylık bütçeye göre durum: %80'den sonra uyarı, %100'ü geçince aşım. */
 export function budgetStatus(spent: number, budget: number): BudgetStatus {
-  const ratio = budget > 0 ? spent / budget : 0;
+  // İadeler harcamayı aşarsa tutar eksi olabilir; oran sıfırın altına inmez
+  const ratio = budget > 0 ? Math.max(0, spent / budget) : 0;
   return {
     ratio,
-    remaining: Math.max(0, budget - spent),
-    over: Math.max(0, spent - budget),
+    remaining: round2(Math.max(0, budget - spent)),
+    over: round2(Math.max(0, spent - budget)),
     level: ratio > 1 ? 'over' : ratio >= 0.8 ? 'warning' : 'ok',
   };
 }

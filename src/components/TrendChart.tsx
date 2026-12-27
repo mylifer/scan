@@ -31,7 +31,8 @@ export function TrendChart({ data, currentOffset, onOpenMonth }: Props) {
   const point = data[Math.min(selected, data.length - 1)];
   const max = niceMax(Math.max(...data.map((p) => p.total)));
   const ticks = [max, max / 2, 0];
-  const px = (v: number) => (v / max) * PLOT_HEIGHT;
+  // İadesi alışından çok olan ayın tutarı eksidir; çubuk çizilmez, tutar yukarıda yazar
+  const px = (v: number) => (Math.max(0, v) / max) * PLOT_HEIGHT;
 
   return (
     <View style={styles.wrap}>

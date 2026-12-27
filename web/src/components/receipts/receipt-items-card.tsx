@@ -4,27 +4,13 @@ import { faaliyetDisiKalemToplami, kalemlerTutarli, kalemToplami } from "@shared
 import { formatTL } from "@shared/lib/format";
 import type { FisKalemi, ReceiptRecord } from "@shared/types/receipt";
 import { ListChecks } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Card, Chip, Table } from "@heroui/react";
-import { fisKalemleri } from "@/lib/kalemler";
 
 const miktarMetni = (k: FisKalemi) =>
   `${k.miktar.toLocaleString("tr-TR", { maximumFractionDigits: 3 })}${k.birim ? ` ${k.birim}` : ""}`;
 
 /** Fişin okunan ürün/hizmet satırları; kalem yoksa hiçbir şey çizmez */
-export function ReceiptItemsCard({ record }: { record: ReceiptRecord }) {
-  const [kalemler, setKalemler] = useState<FisKalemi[]>([]);
-
-  useEffect(() => {
-    let iptal = false;
-    void fisKalemleri(record.id).then((k) => {
-      if (!iptal) setKalemler(k);
-    });
-    return () => {
-      iptal = true;
-    };
-  }, [record.id]);
-
+export function ReceiptItemsCard({ record, kalemler }: { record: ReceiptRecord; kalemler: readonly FisKalemi[] }) {
   if (!kalemler.length) return null;
   const toplam = kalemToplami(kalemler);
   const faaliyetDisi = kalemler.filter((k) => k.faaliyetDisi).length;

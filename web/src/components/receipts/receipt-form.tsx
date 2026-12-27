@@ -3,20 +3,24 @@
 import { getCategoryVisuals } from "@/components/category-badge";
 import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
-import { formatTL, isoToTrDate, parseAmount, round2 } from "@shared/lib/format";
+import { formatTL, isoToTrDate, parseAmount, round2, trDateToIso } from "@shared/lib/format";
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from "@shared/lib/fisIsareti";
 import { parseTags, tagsToInput } from "@shared/lib/receiptExtras";
 import {
   emptyForm,
   formWarnings,
   fromFormValues,
+  muhasebeyiEtkiler,
   setFormField,
   toFormValues,
+  tutarUyarisi,
   validateForm,
+  YENIDEN_GONDER,
   type ReceiptFormValues,
 } from "@shared/lib/receiptForm";
 import { recordToData } from "@shared/services/supabase/receiptRows";
-import type { Kategori, ReceiptRecord } from "@shared/types/receipt";
+import { gercekOran, icindekiKdv } from "@shared/lib/kdvOrani";
+import type { FisKalemi, Kategori, ReceiptRecord } from "@shared/types/receipt";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -40,10 +44,12 @@ import {
   findPossibleDuplicates,
   getImageUrl,
   loadCustomCategories,
+  markReceiptsSent,
   updateReceipt,
   type MukerrerFis,
 } from "@/lib/receipts";
 import { analyzeReceiptFile, fisDosyasiMi } from "@/lib/vision";
+import { KisiselCard } from "./kisisel-card";
 import { useResmiUnvan } from "@/hooks/use-resmi-unvan";
 import { unvanNotu } from "@shared/lib/unvan";
 
@@ -65,6 +71,8 @@ export const bosFormDurumu = (): FormDurumu => ({ form: emptyForm(), file: null,
 interface ReceiptFormProps {
   initialRecord?: ReceiptRecord;
   loadingRecord?: boolean;
+  /** Kayıtlı fişin ürünleri (kişisel kısım seçimi için); yeni fişte form kendi ürünlerini kullanır */
+  kalemler?: readonly FisKalemi[];
   /** Yeni fişlerde form durumu sıradaki fişe aittir (birden fazla fotoğraf; bkz. new-receipts.tsx) */
   sira?: {
     durum: FormDurumu;
@@ -80,7 +88,7 @@ interface ReceiptFormProps {
   };
 }
 
-export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormProps) {
+export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: ReceiptFormProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(initialRecord);
@@ -104,6 +112,12 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
   const [mukerrer, setMukerrer] = useState<MukerrerFis[] | null>(null);
   /** Mükerrer penceresinde kayıtlı fişin fotoğrafı (yeni fişinkiyle yan yana karşılaştırılır) */
   const [mukerrerFoto, setMukerrerFoto] = useState<string | null>(null);
+
+  /** KDV'leri toplamıyla uyuşmayan fişte kaydetmeden önce sorulan açıklama */
+  const [tutarOnay, setTutarOnay] = useState<string | null>(null);
+  /** Gönderilmiş fiş düzeltildi: düzeltilmiş hâli de gönderilsin mi */
+  const [yenidenGonder, setYenidenGonder] = useState(false);
+  const [isaretKalkiyor, setIsaretKalkiyor] = useState(false);
 
   // Özel kategorileri yükle
   useEffect(() => {
@@ -183,7 +197,7 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
       }));
       return;
     }
-    const kdv = round2((total * rate) / (100 + rate));
+    const kdv = round2(icindekiKdv(total, gercekOran(rate, trDateToIso(form.tarih) ?? "")));
     const kdvStr = kdv.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     setForm((prev) => ({
       ...prev,
@@ -211,6 +225,11 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
       if (initialRecord) {
         await updateReceipt(initialRecord, data, photoFile);
         toast.success("Fiş başarıyla güncellendi.");
+        // Muhasebeciye gönderilmiş fiş düzeltildiyse: düzeltilmiş hâli de gönderilsin mi?
+        if (initialRecord.muhasebe_gonderildi_at && muhasebeyiEtkiler(recordToData(initialRecord), data)) {
+          setYenidenGonder(true);
+          return;
+        }
       } else {
         await createReceipt(data, photoFile);
         toast.success("Fiş başarıyla kaydedildi.");
@@ -223,6 +242,24 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
     }
   };
 
+  /** Gönderilmiş fiş sorusunun cevabı; sonra listeye dönülür */
+  const gonderimCevabi = async (kaldir: boolean) => {
+    if (kaldir && initialRecord) {
+      setIsaretKalkiyor(true);
+      try {
+        await markReceiptsSent([initialRecord.id], false);
+        toast.success("Gönderildi işareti kaldırıldı; fiş sonraki gönderime girer.");
+      } catch (err) {
+        toast.danger(err instanceof Error ? err.message : "İşaret kaldırılamadı.");
+        return;
+      } finally {
+        setIsaretKalkiyor(false);
+      }
+    }
+    setYenidenGonder(false);
+    router.push("/fisler/");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors = validateForm(form, { kayitliVkn: initialRecord?.vkn });
@@ -231,6 +268,15 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
       return;
     }
     const data = fromFormValues(form);
+    const uyari = tutarUyarisi(form);
+    if (uyari && (!initialRecord || muhasebeyiEtkiler(recordToData(initialRecord), data))) {
+      setTutarOnay(uyari);
+      return;
+    }
+    await mukerrerKontrol(data);
+  };
+
+  const mukerrerKontrol = async (data: ReturnType<typeof fromFormValues>) => {
     // Mükerrer kontrolü: yeni fişte her zaman, düzenlemede yalnız tarih/tutar/fiş no/VKN değiştiyse (mobille aynı)
     const initial = initialRecord ? recordToData(initialRecord) : null;
     const keyChanged =
@@ -524,6 +570,18 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
                 </div>
               </div>
 
+              <Switch isSelected={!!form.iade} onChange={(acik) => updateField("iade", acik)}>
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                  <span className="flex flex-col">
+                    <span className="text-sm">İade fişi</span>
+                    <span className="text-xs text-muted">Mağazaya geri verdiğiniz ürünün fişi. Tutarları artı yazın; giderden ve düşülecek KDV&apos;den çıkarılır.</span>
+                  </span>
+                </Switch.Content>
+              </Switch>
+
               {/* Özet Matrah / KDV çubuğu */}
               <div className="flex flex-wrap items-center justify-between rounded-lg border bg-default/40 p-3 text-xs">
                 <div className="space-y-0.5">
@@ -541,6 +599,8 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
               </div>
             </Card.Content>
           </Card>
+
+          {!form.iade && <KisiselCard form={form} onChange={setForm} kalemler={kalemler ?? form.kalemler ?? []} />}
 
           {/* Ek Bilgiler */}
           <Card>
@@ -744,6 +804,50 @@ export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormP
           </Card>
         </div>
       </form>
+
+      {/* KDV'leri toplamıyla uyuşmayan fiş */}
+      <AlertDialog.Backdrop isOpen={!!tutarOnay} onOpenChange={(open) => !open && setTutarOnay(null)}>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Heading>Tutarlar uyuşmuyor</AlertDialog.Heading>
+              <p className="text-sm text-muted">{tutarOnay}</p>
+            </AlertDialog.Header>
+            <AlertDialog.Footer>
+              <Button slot="close" variant="tertiary" size="sm">Düzelt</Button>
+              <Button
+                size="sm"
+                onPress={() => {
+                  setTutarOnay(null);
+                  void mukerrerKontrol(fromFormValues(form));
+                }}
+              >
+                Yine de Kaydet
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+
+      {/* Gönderilmiş fiş düzeltildi */}
+      <AlertDialog.Backdrop isOpen={yenidenGonder} onOpenChange={(open) => !open && !isaretKalkiyor && void gonderimCevabi(false)}>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog>
+            <AlertDialog.Header>
+              <AlertDialog.Heading>{YENIDEN_GONDER.baslik}</AlertDialog.Heading>
+              <p className="text-sm text-muted">{YENIDEN_GONDER.metin}</p>
+            </AlertDialog.Header>
+            <AlertDialog.Footer>
+              <Button variant="tertiary" size="sm" isDisabled={isaretKalkiyor} onPress={() => void gonderimCevabi(false)}>
+                {YENIDEN_GONDER.kalsin}
+              </Button>
+              <Button size="sm" isDisabled={isaretKalkiyor} onPress={() => void gonderimCevabi(true)}>
+                {YENIDEN_GONDER.kaldir}
+              </Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
 
       {/* Silme Onay Penceresi */}
       <AlertDialog.Backdrop isOpen={Boolean(mukerrer)} onOpenChange={(open) => !open && setMukerrer(null)}>

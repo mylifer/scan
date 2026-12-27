@@ -1,7 +1,8 @@
 "use client";
 
 import { allCategories, categoryLabel } from "@shared/lib/categories";
-import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretiVar, isaretli, KDV_DISI, kdvDisiToplam, KISMEN_ETIKETI, kismenFaaliyetDisi } from "@shared/lib/fisIsareti";
+import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi, isaretFiltresineUyar, isaretiVar, isaretli, KDV_DISI, KISISEL_ETIKETI, KISMEN_ETIKETI, kismenFaaliyetDisi } from "@shared/lib/fisIsareti";
+import { kdvDisiToplam } from "@shared/lib/kisisel";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { periodRange, stepPeriod, switchMode, type Period } from "@shared/lib/period";
 import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras";
@@ -878,6 +879,12 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
                       <Table.Cell>
                         <div className="flex flex-wrap items-center gap-1">
                           <CategoryBadge category={r.kategori} />
+                          {r.toplam_tutar < 0 ? (
+                            <Chip size="sm" variant="secondary" className="whitespace-nowrap">İade</Chip>
+                          ) : null}
+                          {r.kisisel ? (
+                            <Chip size="sm" variant="secondary" className="whitespace-nowrap">{KISISEL_ETIKETI}</Chip>
+                          ) : null}
                           {ISARETLER.filter((i) => isaretli(r, i)).map((i) => (
                             <Chip key={i} size="sm" variant="soft" color={i === KDV_DISI ? "danger" : "warning"} className="whitespace-nowrap">
                               {ISARET_ETIKETLERI[i]}

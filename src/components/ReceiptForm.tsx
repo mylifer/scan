@@ -13,7 +13,8 @@ import { categoryMeta, fontFamily, tabular, type as t, useShadcnTheme, useTheme 
 import { MAX_NOTE_LENGTH, parseTags } from '../lib/receiptExtras';
 import { normalizeForSearch } from '../lib/search';
 import { getKnownTags } from '../services/supabase/receiptsRepository';
-import type { ReceiptField } from '../types/receipt';
+import type { FisKalemi, ReceiptField } from '../types/receipt';
+import { FisSecenekleri } from './FisSecenekleri';
 import { Icon } from './ui/Icon';
 import { FieldRow, ListRow, ListSection } from './ui/List';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './web/Card';
@@ -24,9 +25,11 @@ export { emptyForm, formWarnings, fromFormValues, type ReceiptFormValues, toForm
 interface Props {
   values: ReceiptFormValues;
   onChange: (values: ReceiptFormValues) => void;
+  /** Kayıtlı fişin ürünleri (kişisel kısım seçimi için); yeni fişte form kendi ürünlerini kullanır */
+  kalemler?: readonly FisKalemi[];
 }
 
-export function ReceiptForm({ values, onChange }: Props) {
+export function ReceiptForm({ values, onChange, kalemler }: Props) {
   const theme = useTheme();
   const wide = useWide();
   const st = useShadcnTheme();
@@ -210,6 +213,8 @@ export function ReceiptForm({ values, onChange }: Props) {
           </CardContent>
         </Card>
 
+        <FisSecenekleri values={values} onChange={onChange} kalemler={kalemler} />
+
         <Card>
           <CardHeader>
             <CardTitle>Ek Bilgiler ve Notlar</CardTitle>
@@ -362,6 +367,8 @@ export function ReceiptForm({ values, onChange }: Props) {
           <AmountInput value={values.kdvYuzde20} onChangeText={(v) => set('kdvYuzde20', v)} />
         </FieldRow>
       </ListSection>
+
+      <FisSecenekleri values={values} onChange={onChange} kalemler={kalemler} />
 
       <ListSection
         header="Ek Bilgiler"

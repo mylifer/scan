@@ -132,7 +132,7 @@ export function ExpensesView({ donem, kategori: ilkKategori }: { donem?: string;
               </Table.Header>
               <Table.Body>
                 {dagilim.map((d) => {
-                  const pay = liste?.toplam ? (d.toplam / liste.toplam) * 100 : 0;
+                  const pay = liste && liste.toplam > 0 ? Math.max(0, (d.toplam / liste.toplam) * 100) : 0;
                   return (
                     <Table.Row key={d.kategori} id={d.kategori}>
                       <Table.Cell>

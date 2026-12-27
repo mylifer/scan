@@ -1,13 +1,13 @@
 # Veritabanı kurulumlarını (supabase/migrations) Supabase'e uygular. Kurulumlar yalnızca ekleme yapar,
 # mevcut fişlere dokunmaz ve tekrar çalıştırılabilir (if not exists / or replace).
-# Yalnızca bu dosya ya da en son kurulum (012) değişince ya da elle çalışır.
+# Yalnızca bu dosya ya da en son kurulum (013) değişince ya da elle çalışır.
 name: Veritabanı kurulumu
 
 on:
   workflow_dispatch:
   push:
     branches: [claude/pos-receipt-scanner-app-tk3b0z]
-    paths: ['.github/workflows/db-migrate.yml', 'supabase/migrations/012_ortak_tercihler_planli_tarama.sql']
+    paths: ['.github/workflows/db-migrate.yml', 'supabase/migrations/013_iade_kisisel.sql']
 
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       PROJECT_REF: fzhagwcysltvpcgdfrnl
     steps:
       - uses: actions/checkout@v7
-      - name: 012 — ortak tercihler, e-Fatura kategorileri ve sunucuda planlı tarama (önceki kurulumlar yapılmamışsa önce onlar)
+      - name: 013 — iade fişleri ve fişin kişisel kısmı (önceki kurulumlar yapılmamışsa önce onlar)
         shell: python
         run: |
           import json, os, urllib.request, urllib.error
@@ -44,6 +44,7 @@ jobs:
           query(open("supabase/migrations/010_user_extras_yedek.sql", encoding="utf-8").read())
           query(open("supabase/migrations/011_faaliyet.sql", encoding="utf-8").read())
           query(open("supabase/migrations/012_ortak_tercihler_planli_tarama.sql", encoding="utf-8").read())
+          query(open("supabase/migrations/013_iade_kisisel.sql", encoding="utf-8").read())
           v = query("select public.receipt_schema_version() as v, to_regclass('public.receipt_categories') is not null as categories, "
                     "to_regclass('public.app_errors') is not null as errors, "
                     "to_regclass('public.user_settings') is not null as settings, "
@@ -62,7 +63,7 @@ jobs:
                     "(select count(*) from cron.job where jobname = 'haftalik-yedek') as yedek_job, "
                     "(select count(*) from yedek.anlik) as yedek_adedi, "
                     "(select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'receipts' "
-                    "and column_name in ('fis_no', 'vkn', 'notlar', 'etiketler', 'muhasebe_gonderildi_at')) as new_columns")
-          if not v or v[0].get("v") != 12 or v[0].get("new_columns") != 5 or not v[0].get("settings") or not v[0].get("items") or v[0].get("cron_job") != 1 or not v[0].get("extras") or v[0].get("yedek_job") != 1 or not v[0].get("isaretler") or v[0].get("faaliyet_sutunlari") != 2 or not v[0].get("kategoriler") or not v[0].get("cihazlar") or v[0].get("sutunlar_012") != 6 or v[0].get("tarama_job") != 1:
+                    "and column_name in ('fis_no', 'vkn', 'notlar', 'etiketler', 'muhasebe_gonderildi_at', 'kisisel')) as new_columns")
+          if not v or v[0].get("v") != 13 or v[0].get("new_columns") != 6 or not v[0].get("settings") or not v[0].get("items") or v[0].get("cron_job") != 1 or not v[0].get("extras") or v[0].get("yedek_job") != 1 or not v[0].get("isaretler") or v[0].get("faaliyet_sutunlari") != 2 or not v[0].get("kategoriler") or not v[0].get("cihazlar") or v[0].get("sutunlar_012") != 6 or v[0].get("tarama_job") != 1:
               print(f"::error::Kurulum doğrulanamadı: {json.dumps(v)}"); raise SystemExit(1)
           print(f"::warning title=sonuc::{json.dumps(v)}")

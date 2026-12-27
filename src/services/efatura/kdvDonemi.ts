@@ -13,9 +13,9 @@ export function kdvDonemiYukle(ay: string): Promise<KdvDonemi> {
     donem: async (yon, a) => {
       const { from, to } = ayAraligi(a);
       try {
-        return (await withTimeout(donemGetirArkaPlan(yon, from, to), QNB_TIMEOUT_MS, 'QNB')).faturalar;
+        return await withTimeout(donemGetirArkaPlan(yon, from, to), QNB_TIMEOUT_MS, 'QNB');
       } catch {
-        return (await kaliciDonemOku(yon, from))?.donem.faturalar ?? null;
+        return (await kaliciDonemOku(yon, from))?.donem ?? null;
       }
     },
   });

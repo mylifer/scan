@@ -1,4 +1,5 @@
 import type { EFatura, TutarSatiri } from '../../supabase/functions/qnb-efatura/soap';
+import { round2 } from './format';
 
 /** Bir grup faturanın toplamları */
 export interface Toplam {
@@ -36,15 +37,14 @@ export interface OlaganDisi {
 }
 
 const bos = (): Toplam => ({ adet: 0, matrah: 0, kdv: 0, tevkifat: 0, tutar: 0, oranlar: {} });
-const yuvarla = (n: number) => Math.round(n * 100) / 100;
 
 function ekle(t: Toplam, r: { matrah: number; kdv: number; tevkifat?: number; tutar: number; oranlar?: Record<string, number> }) {
   t.adet += 1;
-  t.matrah = yuvarla(t.matrah + r.matrah);
-  t.kdv = yuvarla(t.kdv + r.kdv);
-  t.tevkifat = yuvarla(t.tevkifat + (r.tevkifat ?? 0));
-  t.tutar = yuvarla(t.tutar + r.tutar);
-  for (const [o, v] of Object.entries(r.oranlar ?? {})) t.oranlar[o] = yuvarla((t.oranlar[o] ?? 0) + v);
+  t.matrah = round2(t.matrah + r.matrah);
+  t.kdv = round2(t.kdv + r.kdv);
+  t.tevkifat = round2(t.tevkifat + (r.tevkifat ?? 0));
+  t.tutar = round2(t.tutar + r.tutar);
+  for (const [o, v] of Object.entries(r.oranlar ?? {})) t.oranlar[o] = round2((t.oranlar[o] ?? 0) + v);
 }
 
 function bosDonem(donem: string): DonemOzet {
@@ -85,12 +85,12 @@ export function ozetle(gelen: TutarSatiri[], giden: TutarSatiri[], earsiv: EFatu
 
 /** İndirilecek KDV: gelen e-Faturalar − kestiğim iade faturaları (iade edilen alışın KDV'si indirilemez) */
 export function indirilecekKdv(d: DonemOzet): number {
-  return yuvarla(d.gelen.kdv - d.iade.kdv);
+  return round2(d.gelen.kdv - d.iade.kdv);
 }
 
 /** Hesaplanan (tevkifat düşülmüş, alıcının ödediği kısım hariç) − indirilecek (pozitif: ödenecek yönde); kdvAyHesapla ile aynı */
 export function kdvFarki(d: DonemOzet): number {
-  return yuvarla(d.satis.kdv - d.satis.tevkifat + d.earsiv.kdv - indirilecekKdv(d));
+  return round2(d.satis.kdv - d.satis.tevkifat + d.earsiv.kdv - indirilecekKdv(d));
 }
 
 /** Ortancanın `esik` katından büyük matrahlı giden faturalar (yanlış tutarla kesilmiş olabilir) */

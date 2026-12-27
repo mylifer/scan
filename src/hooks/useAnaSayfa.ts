@@ -5,7 +5,7 @@ import { AppState, Platform } from 'react-native';
 import { showActionSheet } from '../lib/actionSheet';
 import { showAlert } from '../lib/alert';
 import { errorMessage } from '../lib/errors';
-import { kdvDisiToplam } from '../lib/fisIsareti';
+import { kdvDisiToplam } from '../lib/kisisel';
 import { giderKategorileri, giderNotu } from '../lib/giderler';
 import { type Insight, monthlyInsights } from '../lib/insights';
 import { monthOffset } from '../lib/monthlySummaryPlan';

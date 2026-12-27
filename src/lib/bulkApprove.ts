@@ -1,4 +1,4 @@
-import { fromFormValues, type ReceiptFormValues, validateForm } from './receiptForm';
+import { fromFormValues, type ReceiptFormValues, tutarUyarisi, validateForm } from './receiptForm';
 import type { ReceiptData } from '../types/receipt';
 
 /** Toplu onayda bir fiş: taslak kimliği + formdaki (düzenlenmiş olabilir) değerler */
@@ -7,7 +7,7 @@ export interface BulkItem {
   values: ReceiptFormValues;
 }
 
-export type BulkSkipReason = 'hata' | 'mukerrer' | 'belirsiz' | 'kaydedilemedi';
+export type BulkSkipReason = 'hata' | 'mukerrer' | 'belirsiz' | 'tutar' | 'kaydedilemedi';
 
 export interface BulkResult {
   saved: string[];
@@ -24,7 +24,7 @@ export interface BulkDeps {
 
 /**
  * Taslakları sırayla kaydeder. Riskli olanlar kaydedilmez, incelemeye bırakılır:
- * form hatası, olası mükerrer kayıt, yapay zekânın emin olamadığı alan.
+ * form hatası, KDV'si toplamıyla uyuşmayan ya da hiç KDV'si olmayan fiş, olası mükerrer kayıt, yapay zekânın emin olamadığı alan.
  */
 export async function approveAll(
   items: BulkItem[],
@@ -44,6 +44,10 @@ export async function approveAll(
         continue;
       }
       const data = fromFormValues(values);
+      if (tutarUyarisi(values) || !(data.kdvYuzde1 || data.kdvYuzde10 || data.kdvYuzde20)) {
+        result.skipped.push({ id, reason: 'tutar' });
+        continue;
+      }
       if (await deps.isDuplicate(data)) {
         result.skipped.push({ id, reason: 'mukerrer' });
         continue;
@@ -68,6 +72,7 @@ export function bulkSummary(r: BulkResult): string {
       count('mukerrer') && `${count('mukerrer')} olası mükerrer`,
       count('hata') && `${count('hata')} eksik/hatalı bilgi`,
       count('belirsiz') && `${count('belirsiz')} emin olunamayan alan`,
+      count('tutar') && `${count('tutar')} KDV kontrolü`,
       count('kaydedilemedi') && `${count('kaydedilemedi')} kaydedilemedi`,
     ].filter(Boolean);
     parts.push(`${r.skipped.length} fiş kontrol bekliyor (${detail.join(', ')}).`);

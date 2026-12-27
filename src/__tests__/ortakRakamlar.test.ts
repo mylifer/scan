@@ -124,7 +124,7 @@ describe('ortak giderler', () => {
     assert.equal(l.faturaAdet, 1);
     assert.equal(l.dovizli, 1);
     assert.equal(l.giderler.find((g) => g.id === f1.id)?.fatura?.tutar, 1200);
-    assert.match(giderNotu(l, 2)!, /2 ayın e-Faturaları alınamadı.*bir kez sayıldı.*1 dövizli/);
+    assert.match(giderNotu(l, 2)!, /2 ayın e-Faturaları tam alınamadı.*bir kez sayıldı.*1 dövizli/);
     assert.equal(giderNotu({ eslesen: 0, dovizli: 0 }, 0), null);
   });
   it('aynı gün ve tutarda iki alışveriş iki kez sayılır (bir fatura tek fişle eşleşir)', () => {
@@ -178,13 +178,13 @@ describe('ay kapanışı', () => {
   it('yapılacakları sayar', () => {
     const { isler, kalan } = ayKapanisi({
       ay: '2026-11', taslak: 2, gelen: [], giden: [], efaturaTamam: true, devredenVar: false, simdikiAy: '2026-12',
-      fisler: [fis({ fis_no: '7', vkn: '1111111111' }), fis({ fis_no: '7' }), fis({ muhasebe_gonderildi_at: '2026-12-02T10:00:00Z' })],
+      fisler: [fis({ fis_no: '7', vkn: '1111111111' }), fis({ fis_no: '7' }), fis({ toplam_tutar: 90, muhasebe_gonderildi_at: '2026-12-02T10:00:00Z' })],
     });
     const durum = Object.fromEntries(isler.map((i) => [i.anahtar, [i.adet, i.durum]]));
     assert.deepEqual(durum, {
-      taslak: [2, 'bekliyor'], mukerrer: [1, 'bekliyor'], vkn: [1, 'bekliyor'], gonderilmemis: [2, 'bekliyor'], efatura: [0, 'tamam'], devreden: [1, 'bilgi'],
+      taslak: [2, 'bekliyor'], mukerrer: [1, 'bekliyor'], tutar: [1, 'bekliyor'], vkn: [1, 'bekliyor'], gonderilmemis: [2, 'bekliyor'], efatura: [0, 'tamam'], devreden: [1, 'bilgi'],
     });
-    assert.equal(kalan, 4);
+    assert.equal(kalan, 5);
   });
   it('her şey tamamsa kalan sıfır', () => {
     const r = ayKapanisi({ ay: '2026-11', taslak: 0, gelen: [], giden: [], efaturaTamam: true, devredenVar: null, simdikiAy: '2026-12', fisler: [] });

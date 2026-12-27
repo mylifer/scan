@@ -90,7 +90,7 @@ export default function GonderScreen() {
           const devreden = extras?.devreden ? await devredenHesapla(extras.devreden, donem, (m) => ayKdvSonucu(m, haric)) : null;
           ekler.push({
             ad: `KDV_Ozeti_${donem}.xlsx`,
-            veri: buildKdvOzeti(donem, kdvAyHesapla(d.gelen, d.giden, d.fisler, haric, donem, undefined, d.onceki), devreden, eksik),
+            veri: buildKdvOzeti(donem, kdvAyHesapla(d.gelen, d.giden, d.fisler, haric, donem, undefined, d.onceki.gelen, d.onceki.giden), devreden, eksik),
           });
         }
       }

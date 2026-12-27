@@ -90,11 +90,14 @@ export interface DonemGiderleri {
 export function useGiderler(range: Pick<PeriodRange, "from" | "to">): DonemGiderleri {
   const kategoriler = useGiderKategorileri();
   const { fisler, hata } = useFisler(range.from, range.to);
-  const gelen = useEFaturaAylari("gelen", araliktakiAylar(range.from, range.to, todayIso().slice(0, 7)));
+  const aylar = araliktakiAylar(range.from, range.to, todayIso().slice(0, 7));
+  const gelen = useEFaturaAylari("gelen", aylar);
+  // İade ettiğim alışlar (kestiğim iade faturaları) giderden düşülür
+  const giden = useEFaturaAylari("giden", aylar);
   const { secilen, ogrenilen } = kategoriler;
   const liste = useMemo(
-    () => (fisler ? giderleriBirlestir(fisler, gelen.faturalar, secilen ?? undefined, ogrenilen) : null),
-    [fisler, gelen.faturalar, secilen, ogrenilen],
+    () => (fisler ? giderleriBirlestir(fisler, gelen.faturalar, secilen ?? undefined, ogrenilen, giden.faturalar) : null),
+    [fisler, gelen.faturalar, giden.faturalar, secilen, ogrenilen],
   );
-  return { liste, hata, eksik: gelen.eksikAylar.length, yukleniyor: gelen.yukleniyor, kategoriler };
+  return { liste, hata, eksik: new Set([...gelen.eksikAylar, ...giden.eksikAylar]).size, yukleniyor: gelen.yukleniyor || giden.yukleniyor, kategoriler };
 }

@@ -2,7 +2,7 @@
 
 import { Chip, Modal, Table } from "@heroui/react";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
-import type { KdvListe } from "@shared/lib/kdvListe";
+import { type KdvListe, listeKdv } from "@shared/lib/kdvListe";
 import { useRouter } from "next/navigation";
 
 /** KDV ekranında tıklanan tutarı oluşturan fişler ya da faturalar */
@@ -14,7 +14,7 @@ export function KdvListeDialog({ liste, onClose }: { liste: KdvListe; onClose: (
       ad: r.firma_adi,
       tarih: r.tarih,
       belgeNo: r.fis_no ?? "—",
-      kdv: r.toplam_kdv,
+      kdv: listeKdv(liste, r),
       tutar: r.toplam_tutar,
       ac: () => router.push(`/fisler/detay/?id=${encodeURIComponent(r.id)}`),
     })),

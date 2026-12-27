@@ -87,11 +87,24 @@ export const KATEGORI_ETIKETLERI: Record<HazirKategori, string> = {
 export const RECEIPT_FIELDS = ['firmaAdi', 'tarih', 'toplamTutar', 'kdvYuzde1', 'kdvYuzde10', 'kdvYuzde20', 'kategori', 'fisNo', 'vkn'] as const;
 export type ReceiptField = (typeof RECEIPT_FIELDS)[number];
 
+/**
+ * Fişin kişisel kısmı: KDV dilimine göre KDV dahil tutarlar (t0: KDV'siz ürünler). `kalemler`: tutarlar ürün seçilerek
+ * bulunduysa seçilen ürünlerin sırası. Hesap: lib/kisisel.ts
+ */
+export interface KisiselKisim {
+  t0: number;
+  t1: number;
+  t10: number;
+  t20: number;
+  kalemler?: number[];
+}
+
 /** Görüntü okuma servisinin döndürdüğü, form üzerinde düzenlenen fiş verisi. */
 export interface ReceiptData {
   firmaAdi: string;
   /** DD.MM.YYYY */
   tarih: string;
+  /** İade fişinde toplam ve KDV'ler eksidir */
   toplamTutar: number;
   kdvYuzde1: number;
   kdvYuzde10: number;
@@ -112,6 +125,8 @@ export interface ReceiptData {
    * []: okundu ama kalem yok. receipt_items tablosuna yazılır.
    */
   kalemler?: FisKalemi[];
+  /** null: daha önce girilmiş kişisel kısım kaldırıldı; undefined: dokunulmadı */
+  kisisel?: KisiselKisim | null;
 }
 
 /** Supabase'deki kayıt (receipts tablosu). */
@@ -121,6 +136,7 @@ export interface ReceiptRecord {
   firma_adi: string;
   /** YYYY-MM-DD */
   tarih: string;
+  /** İade fişinde toplam ve KDV'ler eksidir (013 kurulumu) */
   toplam_tutar: number;
   kdv_yuzde1: number;
   kdv_yuzde10: number;
@@ -134,6 +150,8 @@ export interface ReceiptRecord {
   etiketler: string[];
   /** Muhasebeciye gönderildi olarak işaretlendiği an (ISO); işaretli değilse null */
   muhasebe_gonderildi_at: string | null;
+  /** Fişin kişisel kısmı (013 kurulumu); yoksa null */
+  kisisel?: KisiselKisim | null;
 }
 
 export type DraftStatus = 'pending' | 'scheduled' | 'processing' | 'ready' | 'failed';

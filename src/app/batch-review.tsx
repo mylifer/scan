@@ -12,6 +12,7 @@ import { ListRow, ListSection } from '../components/ui/List';
 import { confirmDestructive, showActionSheet } from '../lib/actionSheet';
 import { showAlert } from '../lib/alert';
 import { confirmIfDuplicate } from '../lib/confirmDuplicate';
+import { confirmTutar } from '../lib/confirmTutar';
 import { haptics } from '../lib/haptics';
 import { type as t, useTheme } from '../lib/theme';
 import { getProcessorState, isAutoScanBusy, subscribeDraftStatus, subscribeProcessor } from '../services/drafts/draftProcessor';
@@ -131,6 +132,7 @@ export default function BatchReviewScreen() {
       setSaving(true);
       try {
         const data = fromFormValues(values);
+        if (!(await confirmTutar(values))) return;
         if (!(await confirmIfDuplicate(data, undefined, imageUrl))) return;
         // Fiş kaydedildi; taslak silinemese bile "Kaydedilemedi" denmemeli (tekrar kaydedip çift kayıt oluşmasın)
         const sonuc = await saveDraftAsReceipt(current, data);
@@ -152,13 +154,13 @@ export default function BatchReviewScreen() {
     });
   }
 
-  /** Sıradaki tüm fişleri kaydeder; riskli olanlar (hata, mükerrer, belirsiz alan) incelemeye kalır */
+  /** Sıradaki tüm fişleri kaydeder; riskli olanlar (hata, uyuşmayan KDV, mükerrer, belirsiz alan) incelemeye kalır */
   function confirmApproveAll() {
     const list = queueRef.current ?? [];
     if (!list.length || !values) return;
     showActionSheet({
       title: `${list.length} fişin tümü onaylansın mı?`,
-      message: 'Fişler okunduğu gibi kaydedilir. Hatalı, olası mükerrer ya da yapay zekânın emin olamadığı fişler kaydedilmez, incelemeniz için burada kalır.',
+      message: 'Fişler okunduğu gibi kaydedilir. Hatalı, KDV’si uyuşmayan, olası mükerrer ya da yapay zekânın emin olamadığı fişler kaydedilmez, incelemeniz için burada kalır.',
       options: [{ label: `${list.length} Fişi Kaydet`, onPress: () => void approveAllNow() }],
     });
   }

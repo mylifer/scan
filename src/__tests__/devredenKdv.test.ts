@@ -50,9 +50,17 @@ describe('önceki dönemden devreden KDV', () => {
 describe('ara ayın sonucu', () => {
   const f = (ettn: string, kdv: number) => ({ ettn, belgeNo: ettn, tarih: '2026-10-05', unvan: 'x', vkn: '1', tutar: kdv * 6, paraBirimi: 'TRY', profil: '', kdv }) as EFatura;
   it('giden − gelen; listelerden biri alınamadıysa null', async () => {
-    const donem = async (yon: 'gelen' | 'giden') => (yon === 'gelen' ? [f('g', 300)] : [f('s', 1000)]);
-    assert.equal(await aySonucu('2026-10', { fisler: async () => [], donem }), 700);
-    assert.equal(await aySonucu('2026-10', { fisler: async () => [], donem: async (yon) => (yon === 'gelen' ? null : []) }), null);
+    const donem = async (yon: 'gelen' | 'giden') => ({ faturalar: yon === 'gelen' ? [f('g', 300)] : [f('s', 1000)] });
+    assert.deepEqual(await aySonucu('2026-10', { fisler: async () => [], donem }), { sonuc: 700 });
+    assert.equal(await aySonucu('2026-10', { fisler: async () => [], donem: async (yon) => (yon === 'gelen' ? null : { faturalar: [] }) }), null);
+    // Liste geldi ama QNB eksik olabileceğini söylüyor ya da bir faturanın KDV'si bilinmiyor: sonuç kesin değil diye işaretlenir
+    const eksikli = async (yon: 'gelen' | 'giden') => ({ ...(await donem(yon)), ...(yon === 'gelen' ? { uyari: 'Eksik 1 fatura bulunamadı.' } : {}) });
+    assert.deepEqual(await aySonucu('2026-10', { fisler: async () => [], donem: eksikli }), { sonuc: 700, belirsiz: true });
+    const { kdv: _, ...kdvsiz } = f('k', 50);
+    assert.deepEqual(await aySonucu('2026-10', { fisler: async () => [], donem: async (yon) => ({ faturalar: yon === 'giden' ? [f('s', 1000), kdvsiz] : [] }) }), { sonuc: 1000, belirsiz: true });
+    const d = await devredenHesapla({ ay: '2026-09', tutar: 100 }, '2026-11', async () => ({ sonuc: -20, belirsiz: true }));
+    assert.deepEqual(d, { durum: 'var', tutar: 120, beyanAyi: '2026-09', hesaplanan: ['2026-10'], belirsiz: ['2026-10'] });
+    assert.match(devredenNotu(d), /Kesin değil: Ekim 2026/);
   });
 });
 

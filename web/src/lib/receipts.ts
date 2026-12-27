@@ -1,5 +1,6 @@
 import { receiptImageName, round2, trDateToIso } from "@shared/lib/format";
-import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from "@shared/lib/kdvAy";
+import { ayEkle } from "@shared/lib/kdvAy";
+import { kdvFisleriGetir } from "@shared/lib/kdvDonemi";
 import { setCustomCategories } from "@shared/lib/categories";
 import { type FisIsareti, isaretGruplari } from "@shared/lib/fisIsareti";
 import { duplicateLevel } from "@shared/lib/receiptExtras";
@@ -46,29 +47,31 @@ export async function listReceipts(range?: DateRange): Promise<ReceiptRecord[]> 
  */
 export async function listReceiptsForKdv(range: DateRange): Promise<ReceiptRecord[]> {
   const month = range.from.slice(0, 7);
-  const currentMonth = simdikiIstanbulAyi();
-  const filtre = kdvFisFiltresi(month, currentMonth);
+  try {
+    return await kdvFisleriGetir(month, {
+      filtre: (or) => tumSayfalar((bas, son) => supabase.from(TABLE).select("*").or(or).order("tarih", { ascending: false }).order("created_at", { ascending: false }).order("id").range(bas, son)),
+      gunler: async (gunler) => {
+        const out: ReceiptRecord[] = [];
+        for (const g of chunks(gunler)) out.push(...(await tumSayfalar((bas, son) => supabase.from(TABLE).select("*").in("tarih", g).order("id").range(bas, son))));
+        return out;
+      },
+    });
+  } catch (e) {
+    console.warn("KDV fiş sorgusu hatası, fallback yapılıyor:", e);
+    // Bu döneme düşen her fişin tarihi dönemin sonuna kadardır; döneme girmeyenleri hesap ayırır
+    return listReceipts({ from: "2000-01-01", to: `${ayEkle(month, 1)}-01` });
+  }
+}
 
+/** Bir sorgunun bütün satırları (sayfa sayfa) */
+async function tumSayfalar(sorgu: (bas: number, son: number) => PromiseLike<{ data: Record<string, unknown>[] | null; error: { message: string } | null }>): Promise<ReceiptRecord[]> {
   const rows: ReceiptRecord[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select("*")
-      .or(filtre)
-      .order("tarih", { ascending: false })
-      .order("created_at", { ascending: false })
-      .order("id")
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) {
-      console.warn("KDV fiş sorgusu hatası, fallback yapılıyor:", error.message);
-      // Bu döneme düşen her fişin tarihi dönemin sonuna kadardır
-      const fallbackRows = await listReceipts({ from: "2000-01-01", to: `${ayEkle(month, 1)}-01` });
-      return fallbackRows.filter((r) => fisAyaAitMi(r, month, currentMonth));
-    }
+    const { data, error } = await sorgu(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
     rows.push(...(data ?? []).map(toRecord));
-    if (!data || data.length < PAGE_SIZE) break;
+    if (!data || data.length < PAGE_SIZE) return rows;
   }
-  return rows.filter((r) => fisAyaAitMi(r, month, currentMonth));
 }
 
 export async function getReceipt(id: string): Promise<ReceiptRecord> {

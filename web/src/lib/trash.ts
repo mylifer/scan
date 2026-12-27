@@ -1,5 +1,6 @@
 import { round2 } from "@shared/lib/format";
 import { trashCutoff, trashDaysLeft, trashLeftLabel, TRASH_DAYS } from "@shared/lib/trash";
+import { doluEkSutunlar, toRecord } from "@shared/services/supabase/receiptRows";
 import type { ReceiptRecord } from "@shared/types/receipt";
 import { supabase } from "./supabase";
 
@@ -15,28 +16,10 @@ export interface TrashItem {
   receipt: ReceiptRecord;
 }
 
-function toRecord(raw: Record<string, unknown>): ReceiptRecord {
-  const kdv1 = Number(raw.kdv_yuzde1 ?? 0);
-  const kdv10 = Number(raw.kdv_yuzde10 ?? 0);
-  const kdv20 = Number(raw.kdv_yuzde20 ?? 0);
-  return {
-    id: String(raw.id ?? ""),
-    created_at: String(raw.created_at ?? ""),
-    firma_adi: String(raw.firma_adi ?? ""),
-    tarih: String(raw.tarih ?? ""),
-    toplam_tutar: Number(raw.toplam_tutar ?? 0),
-    kdv_yuzde1: kdv1,
-    kdv_yuzde10: kdv10,
-    kdv_yuzde20: kdv20,
-    toplam_kdv: round2(kdv1 + kdv10 + kdv20),
-    kategori: (raw.kategori as ReceiptRecord["kategori"]) ?? "diğer",
-    image_path: raw.image_path ? String(raw.image_path) : null,
-    fis_no: raw.fis_no ? String(raw.fis_no) : null,
-    vkn: raw.vkn ? String(raw.vkn) : null,
-    notlar: raw.notlar ? String(raw.notlar) : null,
-    etiketler: Array.isArray(raw.etiketler) ? raw.etiketler.map(String) : [],
-    muhasebe_gonderildi_at: raw.muhasebe_gonderildi_at ? String(raw.muhasebe_gonderildi_at) : null,
-  };
+/** Silinmeden önceki satır; toplam KDV veritabanında hesaplanan bir sütun olduğu için saklanmaz, burada bulunur */
+function copKaydi(raw: Record<string, unknown>): ReceiptRecord {
+  const r = toRecord(raw);
+  return { ...r, toplam_kdv: round2(r.kdv_yuzde1 + r.kdv_yuzde10 + r.kdv_yuzde20) };
 }
 
 /** Çöp kutusundaki fişleri çeker */
@@ -55,7 +38,7 @@ export async function listTrash(): Promise<TrashItem[]> {
   const rows = (data ?? []) as Array<{ id: unknown; deleted_at: unknown; receipt: unknown }>;
   return rows.map((r) => {
     const rec = (r.receipt ?? {}) as Record<string, unknown>;
-    const record = toRecord({ ...rec, id: r.id });
+    const record = copKaydi({ ...rec, id: r.id });
     return {
       id: String(r.id),
       deleted_at: String(r.deleted_at),
@@ -78,11 +61,7 @@ export async function restoreFromTrash(item: TrashItem): Promise<void> {
     kdv_yuzde20: r.kdv_yuzde20,
     kategori: r.kategori,
     image_path: r.image_path,
-    ...(r.fis_no ? { fis_no: r.fis_no } : {}),
-    ...(r.vkn ? { vkn: r.vkn } : {}),
-    ...(r.notlar ? { notlar: r.notlar } : {}),
-    ...(r.etiketler?.length ? { etiketler: r.etiketler } : {}),
-    ...(r.muhasebe_gonderildi_at ? { muhasebe_gonderildi_at: r.muhasebe_gonderildi_at } : {}),
+    ...doluEkSutunlar(r),
   });
 
   if (error && error.code !== "23505") {

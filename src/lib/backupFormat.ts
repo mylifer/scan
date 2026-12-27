@@ -1,7 +1,8 @@
 import { round2 } from './format';
 import { cleanCategoryName } from './categories';
 import { cleanFisNo, cleanNote, cleanTaxId, parseTags } from './receiptExtras';
-import type { Kategori, ReceiptRecord } from '../types/receipt';
+import { kisiselOku } from './kisisel';
+import type { Kategori, KisiselKisim, ReceiptRecord } from '../types/receipt';
 
 /**
  * Tam yedek dosyası biçimi (ZIP):
@@ -11,8 +12,8 @@ import type { Kategori, ReceiptRecord } from '../types/receipt';
  * kaç kez varsa o kadarı atlanır; böylece aynı yedek iki kez yüklense de kopya oluşmaz.
  */
 export const BACKUP_FORMAT = 'fis-tarayici-yedek';
-/** 2: fiş no, VKN, not, etiketler ve kendi kategorileri eklendi (1 numaralı yedekler de okunur) */
-export const BACKUP_VERSION = 2;
+/** 3: iade fişleri (eksi tutar) ve kişisel kısım eklendi. 2: fiş no, VKN, not, etiketler ve kendi kategorileri eklendi (1 numaralı yedekler de okunur) */
+export const BACKUP_VERSION = 3;
 export const MANIFEST_NAME = 'yedek.json';
 
 export interface BackupReceipt {
@@ -30,6 +31,7 @@ export interface BackupReceipt {
   notlar?: string | null;
   etiketler?: string[];
   muhasebe_gonderildi_at?: string | null;
+  kisisel?: KisiselKisim | null;
   /** ZIP içindeki fotoğraf yolu; fotoğraf yoksa ya da yedeklenemediyse null */
   photo: string | null;
 }
@@ -70,12 +72,16 @@ export function buildManifest(
       notlar: r.notlar,
       etiketler: r.etiketler,
       muhasebe_gonderildi_at: r.muhasebe_gonderildi_at,
+      ...(r.kisisel ? { kisisel: r.kisisel } : {}),
       photo: photos.has(r.id) ? photoEntryName(r.id) : null,
     })),
   };
 }
 
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? round2(v) : null);
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? round2(v) : null);
+
+/** Bir fişin tutarları ya hep artı ya (iade) hep eksidir */
+const isaretTutarli = (...t: (number | null)[]) => t.every((n) => (n ?? 0) >= 0) || t.every((n) => (n ?? 0) <= 0);
 
 /** yedek.json içeriğini doğrular; bozuk ya da başka bir dosyaysa anlaşılır hata fırlatır. */
 export function parseManifest(text: string): BackupManifest {
@@ -108,6 +114,7 @@ export function parseManifest(text: string): BackupManifest {
       k1 !== null &&
       k10 !== null &&
       k20 !== null &&
+      isaretTutarli(toplam, k1, k10, k20) &&
       typeof r.kategori === 'string' &&
       !!cleanCategoryName(r.kategori);
     if (!ok) throw new Error(`Yedekteki ${i + 1}. fiş geçersiz; dosya bozulmuş olabilir.`);
@@ -129,7 +136,7 @@ export function parseManifest(text: string): BackupManifest {
 }
 
 /** Yedekteki ek alanlar (eski yedeklerde yok; bozuk değerler atılır) */
-function extrasOf(r: Partial<BackupReceipt>): Pick<BackupReceipt, 'fis_no' | 'vkn' | 'notlar' | 'etiketler' | 'muhasebe_gonderildi_at'> {
+function extrasOf(r: Partial<BackupReceipt>): Pick<BackupReceipt, 'fis_no' | 'vkn' | 'notlar' | 'etiketler' | 'muhasebe_gonderildi_at' | 'kisisel'> {
   const fis = cleanFisNo(r.fis_no ?? '');
   const vkn = cleanTaxId(r.vkn ?? '');
   const not = cleanNote(typeof r.notlar === 'string' ? r.notlar : '');
@@ -139,6 +146,7 @@ function extrasOf(r: Partial<BackupReceipt>): Pick<BackupReceipt, 'fis_no' | 'vk
     notlar: not || null,
     etiketler: Array.isArray(r.etiketler) ? parseTags(r.etiketler) : [],
     muhasebe_gonderildi_at: typeof r.muhasebe_gonderildi_at === 'string' && !Number.isNaN(Date.parse(r.muhasebe_gonderildi_at)) ? r.muhasebe_gonderildi_at : null,
+    kisisel: kisiselOku(r.kisisel),
   };
 }
 
