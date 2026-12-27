@@ -3,7 +3,7 @@
 Uygulama simgesi için 20 öneri (1024×1024 SVG). Köşe yuvarlaması iOS/Android tarafından uygulanır.
 Seçilen konsept `assets/icon.svg` yerine konup PNG dosyaları (`icon.png`, `android-icon-*.png`, `favicon.png`, `splash-icon.png`) ondan üretilmelidir.
 
-> **Şu an kullanılan simge bu listeden değil:** "Yüzde" (mor zemin, beyaz çizgi, turuncu nokta). Kaynağı `assets/icon.svg`; bütün boylar `node scripts/render-icons.cjs` ile üretilir (telefon, Android, web paneli). Web panelindeki işaret: `web/src/components/app-icon.tsx`.
+> **Şu an kullanılan simge bu listeden değil:** "Yüzde" (mor zemin, beyaz çizgi, turuncu nokta). Kaynağı `assets/icon.svg`; bütün boylar `node scripts/render-icons.cjs` ile üretilir (telefon, Android, web paneli). `splash-icon.png` bilerek saydamdır: telefonun duran açılış ekranı düz mordur, canlandırma (`src/components/AcilisOrtusu.tsx`) onun üstünden başlar; dosya silinirse Expo duran ekranı beyaz yapar. Web panelindeki işaret: `web/src/components/app-icon.tsx`.
 
 | # | Dosya | Fikir |
 |---|-------|-------|

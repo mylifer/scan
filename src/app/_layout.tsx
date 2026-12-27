@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AcilisOrtusu } from '../components/AcilisOrtusu';
 import { AppLockGate } from '../components/AppLockGate';
 import { CategoryPickerHost } from '../components/CategoryPickerHost';
 import { SentDateHost } from '../components/SentDateHost';
@@ -197,6 +198,8 @@ export default function RootLayout() {
           <DuplicateCompareHost />
           <CategoryPickerHost />
           <SentDateHost />
+          {/* En üstte: uygulama baştan açılırken bir kez oynar */}
+          <AcilisOrtusu />
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

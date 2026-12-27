@@ -24,7 +24,7 @@
     "android": {
       "package": "com.adba.fistarayici",
       "adaptiveIcon": {
-        "backgroundColor": "#6B48F0",
+        "backgroundColor": "#6B48ED",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -68,7 +68,19 @@
           "faceIDPermission": "Uygulamayı Face ID ile kilitleyip açabilmek için."
         }
       ],
-      "expo-document-picker"
+      "expo-document-picker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 100,
+          "backgroundColor": "#6B48ED",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#1C172F"
+          }
+        }
+      ]
     ],
     "experiments": {
       "baseUrl": "/scan"

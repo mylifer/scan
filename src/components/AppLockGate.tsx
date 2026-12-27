@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus, Modal, StyleSheet, Text, View } from 're
 
 import { type as t, useTheme } from '../lib/theme';
 import { authenticate, isAppLockEnabled, LOCK_GRACE_MS, loadAppLock, lockAvailable, lockMethodLabel, useAppLockEnabled } from '../services/appLock';
+import { AcilisOrtusu } from './AcilisOrtusu';
 import { Button } from './ui/Button';
 import { IconTile } from './ui/IconTile';
 
@@ -97,6 +98,8 @@ export function AppLockGate({ children }: { children: ReactNode }) {
               </View>
             ) : null}
           </>
+          {/* Kilit penceresi ayrı bir penceredir: açılış canlandırması onun üstünde de sürer */}
+          <AcilisOrtusu />
         </View>
       </Modal>
     </View>
