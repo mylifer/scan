@@ -16,6 +16,15 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.65.0 · Web 1.14.0 — `a5947b5`
+- **İade fişi (mobil + web):** Mağazaya geri verdiğiniz ürünün fişini "İade fişi" olarak kaydedebilirsiniz; giderden ve düşülecek KDV'den çıkar.
+- **Bir kısmı kişisel fiş (mobil + web):** Fişteki kişisel ürünleri işaretleyin ya da tutarını yazın; o kısmın KDV'si düşülmez, tahmini kârda gider sayılmaz. Toplam harcamada kalır.
+- **Gönderilmiş fişi düzeltme (web):** Muhasebeyi ilgilendiren bir düzeltmede, telefondaki gibi yeniden gönderilip gönderilmeyeceği sorulur.
+- **Tutar denetimi (mobil + web):** KDV'si toplamına uymayan fiş kaydedilmeden önce sorulur, toplu onayda atlanır. Anlaşılmayan tutar 0 sayılmaz, uyarı çıkar.
+- **Hesap düzeltmeleri:** Geç gönderilen fişin e-Faturası her durumda bulunur, iki kez sayılmaz. "KDV'ye dahil değil" işareti, e-Faturası da olan fişlerde de geçerli. Aynı fatura listede iki kez gelirse bir kez sayılır. Kestiğiniz iade faturaları giderlerden düşülür.
+- **Kesin olmayan sonuç uyarısı:** Alınamayan ay, eksik olabilecek liste, KDV bilgisi gelmeyen ya da dövizli fatura varsa sonucun üstünde "Bu ayın KDV'si kesin değil" yazar.
+- Kurulum: dal yayına birleşince "Veritabanı kurulumu" (013) kendiliğinden çalışır.
+
 ## 1.64.0 · Web 1.13.0 — `29671e6`
 - **Gönderim günü (mobil + web):** Fişleri "gönderildi" olarak işaretlerken günü seçebilirsiniz; seçmezseniz bugün yazılır. Yanlış günle işaretlenmiş fişlerin günü de sonradan düzeltilebilir. Pencerede KDV'nin hangi döneme yazılacağı görünür; ileri bir gün ya da fişin tarihinden önceki bir gün kabul edilmez.
 - **Düzeltme:** Geniş ekranda fiş başlığında tarih yerine "Invalid Date" yazıyordu; düzeltildi.
