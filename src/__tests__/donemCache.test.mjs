@@ -8,6 +8,7 @@ mock.module('@react-native-async-storage/async-storage', {
   defaultExport: {
     getItem: async (k) => store.get(k) ?? null,
     setItem: async (k, v) => { store.set(k, v); },
+    removeItem: async (k) => { store.delete(k); },
     getAllKeys: async () => [...store.keys()],
     multiRemove: async (keys) => { for (const k of keys) store.delete(k); },
   },
@@ -71,4 +72,23 @@ test('çıkıştan önce başlayan isteğin sonucu önbelleğe yazılmaz', async
   await bekle();
   assert.equal(c.donemCache.size, 0);
   assert.deepEqual([...store.keys()], ['baska-ayar']);
+});
+
+test('arka plan sorgusu: hatalı girişten sonra, uygulama yeniden açılsa bile kendiliğinden denemez; elle girince düzelir', async () => {
+  await c.efaturaOnbellekleriniTemizle();
+  await bekle();
+  let cagri = 0;
+  sonraki = async () => { cagri++; throw new EFaturaError('şifre', true); };
+  // Aynı anda istenen üç ay: ilki başarısız olunca diğerleri hiç sorulmaz
+  const r = await Promise.allSettled(['08', '09', '10'].map((m) => c.donemGetirArkaPlan('gelen', `2026-${m}-01`, `2026-${m}-28`)));
+  assert.ok(r.every((x) => x.status === 'rejected'));
+  assert.equal(cagri, 1);
+  await bekle();
+  c.qnbDurum.loginFailed = false; // uygulama yeniden açıldı
+  await assert.rejects(c.donemGetirArkaPlan('gelen', '2026-10-01', '2026-10-31'));
+  assert.equal(cagri, 1);
+  sonraki = async () => { cagri++; return { faturalar: [] }; };
+  await c.donemGetir('gelen', '2026-10-01', '2026-10-31', true);
+  assert.equal((await c.donemGetirArkaPlan('gelen', '2026-09-01', '2026-09-30')).faturalar.length, 0);
+  assert.equal(cagri, 3);
 });

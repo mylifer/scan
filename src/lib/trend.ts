@@ -75,8 +75,12 @@ export function compareWithPreviousMonth(
   offset: number,
   currentTotal: number,
 ): { previousTotal: number; changePct: number | null } | null {
-  const prev = series?.find((p) => p.offset === offset - 1);
-  if (!prev || prev.total <= 0) return null;
-  const changePct = offset < 0 ? Math.round(((currentTotal - prev.total) / prev.total) * 100) : null;
-  return { previousTotal: prev.total, changePct };
+  return compareTotals(series?.find((p) => p.offset === offset - 1)?.total ?? 0, offset, currentTotal);
+}
+
+/** Önceki ayın toplamı doğrudan biliniyorsa (ör. fiş + e-Fatura) aynı kıyas */
+export function compareTotals(previousTotal: number, offset: number, currentTotal: number): { previousTotal: number; changePct: number | null } | null {
+  if (previousTotal <= 0) return null;
+  const changePct = offset < 0 ? Math.round(((currentTotal - previousTotal) / previousTotal) * 100) : null;
+  return { previousTotal, changePct };
 }

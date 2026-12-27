@@ -1,6 +1,6 @@
 import NativeSegmentedControl, { type SegmentedControlProps } from '@react-native-segmented-control/segmented-control';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -11,9 +11,9 @@ import { StatTiles } from '../../../components/ui/Columns';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Icon } from '../../../components/ui/Icon';
 import { ListRow, ListSection } from '../../../components/ui/List';
+import { useHaric } from '../../../hooks/useHaric';
 import { useFaturaIsaretleri } from '../../../hooks/useFaturaIsaretleri';
 import { showActionSheet } from '../../../lib/actionSheet';
-import { HARIC_KEY } from '../../../lib/efaturaOzet';
 import { EFATURA_SORT_KEY, EFATURA_SORTS, type EFaturaSort, isEFaturaSort, sortEFaturalar } from '../../../lib/efaturaSort';
 import { errorMessage } from '../../../lib/errors';
 import { capitalizeTr, monthRange } from '../../../lib/format';
@@ -122,7 +122,7 @@ export default function EFaturaScreen() {
     });
   }, []);
   /** Genel Özet'te toplamlardan çıkarılan faturalar (olağan dışı yüksek tutar) */
-  const [haric, setHaric] = useState<ReadonlySet<string>>(new Set());
+  const haric = useHaric();
   /** Listenin sıralaması (telefonda hatırlanır) */
   const [siralama, setSiralama] = useState<EFaturaSort>('yeni');
   useEffect(() => {
@@ -145,14 +145,6 @@ export default function EFaturaScreen() {
         onPress: () => siralamaDegistir(o.key),
       })),
     });
-  // Özet ekranından dönünce güncel olsun
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem(HARIC_KEY)
-        .then((raw) => setHaric(new Set(raw ? (JSON.parse(raw) as string[]) : [])))
-        .catch(() => {});
-    }, []),
-  );
   /** Elle denenen istek sürüyor mu (dokununca geri bildirim için) */
   const [busy, setBusy] = useState<string | null>(null);
   /** Aynı dönem için aynı anda tek istek */

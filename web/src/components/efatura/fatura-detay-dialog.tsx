@@ -1,6 +1,6 @@
 "use client";
 
-import { formatTL } from "@shared/lib/format";
+import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { faturaAnahtari, faturaDurumu } from "@shared/services/efatura/faturaIsaretleri";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -106,7 +106,7 @@ function FaturaDetayContent({
                   {state.detay?.tip && <Chip size="sm" variant="secondary">{state.detay.tip}</Chip>}
                 </div>
                 <p className="text-sm text-muted break-all text-xs sm:text-sm text-muted">
-                  Tarih: {state.detay?.tarih || fatura.tarih} · ETTN: <span className="tabular-nums text-xs">{fatura.ettn}</span>
+                  Tarih: {isoToTrDate(state.detay?.tarih || fatura.tarih)} · ETTN: <span className="tabular-nums text-xs">{fatura.ettn}</span>
                 </p>
               </div>
 

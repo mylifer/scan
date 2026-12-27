@@ -17,6 +17,10 @@ export const donemCache = new Map<string, Donem>();
 /** QNB girişi başarısız olduysa otomatik yükleme durur (hesap kilitlenmesin); yalnızca elle denenir */
 export const qnbDurum = { loginFailed: false };
 
+/** Hatalı giriş uygulama kapatılınca da hatırlanır: ana sayfa her açılışta yanlış şifreyle yeniden denemesin */
+const GIRIS_HATASI = 'efatura-donem:giris-hatasi';
+const girisHatasiYaz = (v: boolean) => (v ? AsyncStorage.setItem(GIRIS_HATASI, '1') : AsyncStorage.removeItem(GIRIS_HATASI)).catch(() => {});
+
 const inflight = new Map<string, Promise<Donem>>();
 /** Çıkışta artar: çıkıştan önce başlayan isteğin sonucu yeni oturumun önbelleğine yazılmaz */
 let nesil = 0;
@@ -37,6 +41,7 @@ export function donemGetir(yon: Yon, from: string, to: string, force = false): P
     .then((d) => {
       if (basladigi !== nesil) return d;
       qnbDurum.loginFailed = false;
+      void girisHatasiYaz(false);
       donemCache.set(key, d);
       void uid.then((u) => {
         if (basladigi === nesil) return kaliciYaz(u, key, d);
@@ -44,13 +49,40 @@ export function donemGetir(yon: Yon, from: string, to: string, force = false): P
       return d;
     })
     .catch((e: unknown) => {
-      if (basladigi === nesil && e instanceof EFaturaError && e.loginFailed) qnbDurum.loginFailed = true;
+      if (basladigi === nesil && e instanceof EFaturaError && e.loginFailed) {
+        qnbDurum.loginFailed = true;
+        void girisHatasiYaz(true);
+      }
       throw e;
     })
     .finally(() => {
       if (inflight.get(key) === p) inflight.delete(key);
     });
   inflight.set(key, p);
+  return p;
+}
+
+/** Bu oturumda QNB girişinin çalıştığı görüldü mü; görülene kadar arka plan istekleri tek tek gider */
+let sira: Promise<unknown> = Promise.resolve();
+
+/**
+ * Kullanıcı istemeden, arka planda yapılan sorgular (ana sayfa, Giderler, Raporlar). Giriş hatası biliniyorsa hiç
+ * sorulmaz; girişin çalıştığı görülene kadar istekler sırayla gider (aynı anda birkaç hatalı giriş hesabı kilitler).
+ */
+export async function donemGetirArkaPlan(yon: Yon, from: string, to: string): Promise<Donem> {
+  const cached = donemCache.get(donemKey(yon, from));
+  if (cached) return cached;
+  const sor = async () => {
+    if (!donemCache.size && !qnbDurum.loginFailed && (await AsyncStorage.getItem(GIRIS_HATASI).catch(() => null))) qnbDurum.loginFailed = true;
+    if (qnbDurum.loginFailed) throw new EFaturaError('QNB girişi daha önce başarısız oldu.', true);
+    return donemGetir(yon, from, to);
+  };
+  if (donemCache.size) return sor();
+  const p = sira.then(
+    () => sor(),
+    () => sor(),
+  );
+  sira = p.catch(() => {});
   return p;
 }
 

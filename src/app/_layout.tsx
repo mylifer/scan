@@ -83,14 +83,19 @@ function RootNavigator() {
         <Stack.Screen name="setup-categories" options={{ title: 'Veritabanı Güncellemesi' }} />
         <Stack.Screen name="budget" options={{ title: 'Aylık Bütçe', presentation: 'modal' }} />
         <Stack.Screen name="faaliyet" options={{ title: 'Faaliyetim', presentation: 'modal' }} />
+        <Stack.Screen name="kdv-liste" options={{ title: 'KDV Ayrıntısı' }} />
         <Stack.Screen name="devreden-kdv" options={{ title: 'Devreden KDV', presentation: 'modal' }} />
         <Stack.Screen name="tax-calendar" options={{ title: 'Vergi Takvimi' }} />
         <Stack.Screen name="efatura-detay" options={{ title: 'Fatura' }} />
         <Stack.Screen name="efatura-ozet" options={{ title: 'e-Fatura Özeti', ...largeTitle }} />
         <Stack.Screen name="merge-firms" options={{ title: 'Firma Adları' }} />
         <Stack.Screen name="trash" options={{ title: 'Son Silinenler' }} />
-        <Stack.Screen name="recent" options={{ title: 'Son Eklenenler' }} />
-        <Stack.Screen name="receipts" options={{ title: 'Tüm Fişler', ...largeTitle }} />
+        <Stack.Screen name="receipts" options={{ title: 'Fişler', ...largeTitle }} />
+        <Stack.Screen name="raporlar" options={{ title: 'Raporlar', ...largeTitle }} />
+        <Stack.Screen name="giderler" options={{ title: 'Giderler', ...largeTitle }} />
+        <Stack.Screen name="kar" options={{ title: 'Tahmini Kâr' }} />
+        <Stack.Screen name="ay-kapanisi" options={{ title: 'Ay Kapanışı' }} />
+        <Stack.Screen name="gonder" options={{ title: 'Muhasebeciye Gönder' }} />
         <Stack.Screen name="firms" options={{ title: 'Firmalar', ...largeTitle }} />
         <Stack.Screen name="firm/[key]" options={{ title: 'Firma' }} />
         <Stack.Screen name="setup-trash" options={{ title: 'Çöp Kutusu' }} />

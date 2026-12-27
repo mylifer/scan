@@ -260,10 +260,10 @@ export function ReceiptsView() {
               <ReceiptText className="size-4.5 stroke-[2]" />
             </div>
             <Chip size="sm" variant="soft" color="success">
-              KDV İndirimi
+              Fişlerden
             </Chip>
           </div>
-          <div className="text-xs font-medium text-muted">Düşülebilir Toplam KDV</div>
+          <div className="text-xs font-medium text-muted">Fişlerdeki KDV</div>
           <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
             {loading ? <Skeleton className="h-7 w-28 my-0.5" /> : `${formatTL(summary.toplamKdv - kdvDisiToplam(filtered))}`}
           </div>

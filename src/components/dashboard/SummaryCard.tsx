@@ -10,22 +10,32 @@ import { Badge } from '../web/Badge';
 type Compare = ReturnType<typeof compareWithPreviousMonth>;
 
 interface Props {
+  /** Yalnızca fişlerin toplandığı ekranlarda "FİŞ TOPLAMI" */
+  baslik?: string;
   total: number;
+  /** Dönemin toplam KDV'si */
   kdv: number;
+  /** "Fişlerdeki KDV" için: fişlerin KDV'si (e-Faturalar toplama katıldıysa kdv'den farklıdır) */
+  fisKdv?: number;
   /** "KDV'ye dahil değil" işaretli fişlerin KDV'si: alacaktan düşülür, KDV hariç tutarı değiştirmez */
   kdvDisi?: number;
   count: number;
   compare: Compare;
+  /** Toplama katılan e-Fatura sayısı ve notlar (eksik ay, iki kez sayılmayanlar) */
+  efatura?: { adet: number; not: string | null; yukleniyor: boolean };
   /** Aylık görünümde bütçe (yoksa null) */
   budget?: number | null;
   onBudgetPress?: () => void;
 }
 
-/** Dönemin toplam gideri, fiş sayısı, geçen ayla karşılaştırma, KDV alacağı ve KDV hariç tutar. */
-export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, onBudgetPress }: Props) {
+/** Dönemin toplam gideri, fiş sayısı, geçen ayla karşılaştırma, fişlerdeki KDV ve KDV hariç tutar. */
+export function SummaryCard({ baslik = 'TOPLAM GİDER', total, kdv, fisKdv = kdv, kdvDisi = 0, count, compare, efatura, budget, onBudgetPress }: Props) {
   const theme = useTheme();
   const st = useShadcnTheme();
   const wide = useWide();
+
+  const adet = `${count} fiş${efatura?.adet ? ` + ${efatura.adet} e-Fatura` : ''}`;
+  const efaturaNotu = [efatura?.yukleniyor ? 'e-Faturalar yükleniyor; toplam değişebilir.' : '', efatura?.not ?? ''].filter(Boolean).join(' ');
 
   if (wide) {
     return (
@@ -33,7 +43,7 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
         {/* Header row */}
         <View style={styles.headerRowWide}>
           <View style={{ gap: 4 }}>
-            <Text style={[styles.microLabelWide, { color: st.mutedForeground }]}>TOPLAM GİDER</Text>
+            <Text style={[styles.microLabelWide, { color: st.mutedForeground }]}>{baslik}</Text>
             <View style={styles.amountRowWide}>
               <Text style={[styles.bigNumberWide, tabular, { color: st.cardForeground }]} numberOfLines={1}>
                 {formatTL(total)}
@@ -46,7 +56,7 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
             </View>
           </View>
           <Badge variant="outline" style={{ alignSelf: 'flex-start' }}>
-            {count} fiş
+            {adet}
           </Badge>
         </View>
 
@@ -56,6 +66,7 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
           </Text>
         )}
 
+        {efaturaNotu ? <Text style={[styles.compareTextWide, { color: st.mutedForeground }]}>{efaturaNotu}</Text> : null}
         {budget ? <BudgetBar spent={total} budget={budget} theme={theme} isWide onPress={onBudgetPress} /> : null}
 
         <View style={[styles.hrWide, { backgroundColor: st.border }]} />
@@ -63,9 +74,9 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
         {/* 2 sub-metrics */}
         <View style={styles.statsWide}>
           <View style={[styles.statBoxWide, { backgroundColor: st.muted, borderColor: st.border }]}>
-            <Text style={[styles.statLabelWide, { color: st.mutedForeground }]}>KDV ALACAĞI</Text>
+            <Text style={[styles.statLabelWide, { color: st.mutedForeground }]}>FİŞLERDEKİ KDV</Text>
             <Text style={[styles.statValueWide, tabular, { color: theme.green }]} numberOfLines={1}>
-              {formatTL(kdv - kdvDisi)}
+              {formatTL(fisKdv - kdvDisi)}
             </Text>
           </View>
           <View style={[styles.statBoxWide, { backgroundColor: st.muted, borderColor: st.border }]}>
@@ -81,12 +92,12 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
 
   return (
     <View style={[styles.summary, { backgroundColor: theme.card }]}>
-      <Text style={[t.footnote, { color: theme.secondaryLabel, fontWeight: '600' }]}>TOPLAM GİDER</Text>
+      <Text style={[t.footnote, { color: theme.secondaryLabel, fontWeight: '600' }]}>{baslik}</Text>
       <Text style={[styles.bigNumber, tabular, { color: theme.label }]} adjustsFontSizeToFit numberOfLines={1}>
         {formatTL(total)}
       </Text>
       <Text style={[t.subhead, { color: theme.secondaryLabel }]}>
-        {count} fiş
+        {adet}
         {compare && ` · Geçen ay ${formatTL(compare.previousTotal)}`}
         {compare?.changePct != null && compare.changePct !== 0 && (
           <Text style={{ color: compare.changePct > 0 ? theme.orange : theme.green }}>
@@ -94,10 +105,11 @@ export function SummaryCard({ total, kdv, kdvDisi = 0, count, compare, budget, o
           </Text>
         )}
       </Text>
+      {efaturaNotu ? <Text style={[t.footnote, { color: theme.secondaryLabel }]}>{efaturaNotu}</Text> : null}
       {budget ? <BudgetBar spent={total} budget={budget} theme={theme} onPress={onBudgetPress} /> : null}
       <View style={[styles.hr, { backgroundColor: theme.separator }]} />
       <View style={styles.stats}>
-        <Stat label="KDV Alacağı" value={formatTL(kdv - kdvDisi)} color={theme.green} theme={theme} />
+        <Stat label="Fişlerdeki KDV" value={formatTL(fisKdv - kdvDisi)} color={theme.green} theme={theme} />
         <View style={[styles.vr, { backgroundColor: theme.separator }]} />
         <Stat label="KDV Hariç" value={formatTL(total - kdv)} color={theme.label} theme={theme} />
       </View>

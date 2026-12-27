@@ -11,12 +11,14 @@ import { WebPageHeader } from '../components/web/PageHeader';
 import { StatCard } from '../components/web/StatCard';
 import { WebSwitch } from '../components/web/Switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/web/Table';
-import { aylarArasi, ayAraligi, type DonemOzet, HARIC_KEY, indirilecekKdv, kdvFarki, OLAGANDISI_DAHIL_KEY, olaganDisi, ozetle } from '../lib/efaturaOzet';
+import { aylarArasi, ayAraligi, type DonemOzet, indirilecekKdv, kdvFarki, olaganDisi, ozetle } from '../lib/efaturaOzet';
 import { errorMessage } from '../lib/errors';
 import { capitalizeTr } from '../lib/format';
+import { ayniHaric, type HaricKaydi } from '../lib/haricFaturalar';
 import { useWide } from '../lib/layout';
 import { todayIso } from '../lib/taxCalendar';
 import { fontFamily, tabular, useShadcnTheme, useTheme } from '../lib/theme';
+import { haricKaydet, haricOku } from '../services/efatura/haricDeposu';
 import { type EFatura, EFaturaError, getIlkAy, getOzetGelen, getOzetGiden, type TutarSatiri } from '../services/efatura/qnbEfatura';
 import { supabase } from '../services/supabase/client';
 
@@ -72,6 +74,7 @@ export default function EFaturaOzetScreen() {
   const [hata, setHata] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
   const calisiyor = useRef(false);
+  const sonKayit = useRef<HaricKaydi | null>(null);
   /** Olağan dışı yüksek tutarlı faturalar toplamlara katılsın mı (varsayılan: hayır) */
   const [olaganDisiDahil, setOlaganDisiDahil] = useState(false);
 
@@ -83,7 +86,10 @@ export default function EFaturaOzetScreen() {
       const c = await onbellekOku();
       setHata(null);
       try {
-        setOlaganDisiDahil((await AsyncStorage.getItem(OLAGANDISI_DAHIL_KEY)) === '1');
+        // Tercih webde değiştirilmiş olabilir
+        const kayitli = await haricOku();
+        sonKayit.current = kayitli;
+        setOlaganDisiDahil(kayitli.dahil);
       } catch {
         // tercih okunamazsa varsayılan: hariç
       }
@@ -133,21 +139,23 @@ export default function EFaturaOzetScreen() {
   const gelenQnb = aylar.reduce((t, a) => t + (gelen[a]?.qnb ?? 0), 0);
   const gelenEksikAy = aylar.filter((a) => !gelen[a]).length;
   const tuhaf = olaganDisi(giden?.giden ?? []);
-  const haric = new Set(olaganDisiDahil ? [] : tuhaf.map((t) => t.ettn.toLowerCase()));
+  const haricKey = tuhaf.map((t) => t.ettn.toLowerCase()).sort().join(',');
+  const haric = new Set(olaganDisiDahil || !haricKey ? [] : haricKey.split(','));
   const oz = ozetle(gelenRows, giden?.giden ?? [], giden?.earsiv ?? [], haric);
   const g = oz.genel;
   const fark = kdvFarki(g);
-  const haricKey = [...haric].sort().join(',');
 
-  // Hariç tutulan faturalar aylık listede de toplamlara katılmasın diye saklanır
+  // Hariç tutulan faturalar aylık listede, KDV'de ve webde de toplamlara katılmasın diye saklanır
   useEffect(() => {
     if (!giden) return;
-    AsyncStorage.setItem(HARIC_KEY, JSON.stringify(haricKey ? haricKey.split(',') : [])).catch(() => {});
-  }, [giden, haricKey]);
+    const kayit: HaricKaydi = { ettnler: haricKey ? haricKey.split(',') : [], dahil: olaganDisiDahil };
+    if (sonKayit.current && ayniHaric(sonKayit.current, kayit)) return;
+    sonKayit.current = kayit;
+    void haricKaydet(kayit);
+  }, [giden, haricKey, olaganDisiDahil]);
 
   const dahilDegistir = (v: boolean) => {
     setOlaganDisiDahil(v);
-    AsyncStorage.setItem(OLAGANDISI_DAHIL_KEY, v ? '1' : '0').catch(() => {});
   };
   const gidenListe = (giden?.giden.length ?? 0) + (giden?.taslak ?? 0);
 

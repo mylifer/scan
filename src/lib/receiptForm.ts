@@ -1,5 +1,6 @@
 import { amountToInput, normalizeTrDate, parseAmount, todayTr, trDateToIso } from './format';
 import { categoryLabel } from './categories';
+import { faturaSiniriUyarisi } from './faturaSiniri';
 import { fisKdvAyi, kdvSuresiGecti } from './kdvAy';
 import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError } from './receiptExtras';
 import type { FisKalemi, Kategori, ReceiptData, ReceiptField } from '../types/receipt';
@@ -140,6 +141,8 @@ export function formWarnings(v: ReceiptFormValues, today = new Date()): string[]
     warnings.push('KDV, toplamın %16,7’sinden fazla görünüyor (en yüksek oran %20). Matrah ile KDV karışmış olabilir.');
   }
   if (total > 0 && kdv === 0) warnings.push('Hiç KDV girilmedi. POS fişlerinde genellikle KDV bulunur.');
+  const sinir = iso ? faturaSiniriUyarisi({ tarih: iso, toplam: total, belgeNo: v.fisNo }) : null;
+  if (sinir) warnings.push(sinir);
   const unusual = unusualRates(v.kategori, { 1: parseAmount(v.kdvYuzde1), 10: parseAmount(v.kdvYuzde10), 20: parseAmount(v.kdvYuzde20) });
   if (unusual.length) {
     const list = unusual.map((r) => `%${r}`).join(' ve ');

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatTL } from "@shared/lib/format";
+import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { olaganDisi, type DonemOzet, type OlaganDisi } from "@shared/lib/efaturaOzet";
 import { AlertCircle, FileSpreadsheet } from "lucide-react";
 import { useMemo } from "react";
@@ -149,7 +149,7 @@ export function DonemOzetDialog({
                       className="flex flex-wrap items-center justify-between rounded border bg-surface p-2 text-xs"
                     >
                       <div>
-                        <span className="font-medium">{od.belgeNo || od.ettn}</span> · {od.tarih}
+                        <span className="font-medium">{od.belgeNo || od.ettn}</span> · {isoToTrDate(od.tarih)}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold tabular-nums">{formatTL(od.matrah)}</span>

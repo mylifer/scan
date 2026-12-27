@@ -9,6 +9,12 @@ export interface PackageResult {
   failed: number;
 }
 
+/** Pakete eklenen hazır dosya (e-Fatura listesi, KDV özeti) */
+export interface PaketEki {
+  ad: string;
+  veri: Uint8Array;
+}
+
 /** ZIP çıktısının parça parça yazıldığı yer (dosya ya da bellek) */
 export type ChunkSink = (chunk: Uint8Array) => void;
 
@@ -29,6 +35,7 @@ export async function buildAccountingPackageWith(
   excelName: string,
   sink: ChunkSink,
   onProgress?: (done: number, total: number) => void,
+  ekler: readonly PaketEki[] = [],
 ): Promise<PackageResult> {
   /** İlk hatada diğer indirme işçileri de dursun (yarım dosyaya yazmaya devam etmesinler) */
   let aborted = false;
@@ -42,7 +49,8 @@ export async function buildAccountingPackageWith(
     }
   };
 
-  add(excelName, buildReceiptsWorkbook(summary, periodLabel), true);
+  if (summary.fisler.length || !ekler.length) add(excelName, buildReceiptsWorkbook(summary, periodLabel), true);
+  for (const e of ekler) add(e.ad, e.veri, true);
 
   const withPhoto = summary.fisler.filter((r) => r.image_path);
   const names = photoFileNames(withPhoto);

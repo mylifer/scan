@@ -2,6 +2,7 @@ import type { ReceiptRecord } from '../types/receipt';
 
 export const SORT_OPTIONS = [
   { key: 'newest', label: 'En Yeni' },
+  { key: 'added', label: 'Son Eklenen' },
   { key: 'oldest', label: 'En Eski' },
   { key: 'highest', label: 'En Yüksek Tutar' },
   { key: 'lowest', label: 'En Düşük Tutar' },
@@ -17,6 +18,8 @@ const byDate = (a: Sortable, b: Sortable) => a.tarih.localeCompare(b.tarih) || a
 export function sortReceipts<T extends Sortable>(rows: T[], key: SortKey): T[] {
   const out = [...rows];
   switch (key) {
+    case 'added':
+      return out.sort((a, b) => b.created_at.localeCompare(a.created_at) || byDate(b, a));
     case 'oldest':
       return out.sort(byDate);
     case 'highest':

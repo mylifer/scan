@@ -175,27 +175,6 @@ export async function getMonthlyTotals(months = 12): Promise<MonthPoint[]> {
   return buildMonthlySeries(rows, months, now);
 }
 
-/** Dönemin kategori toplamları (yalnızca iki sütun çekilir; aylık içgörüde önceki ayla kıyas için). range: [from, to) */
-export async function getCategoryTotals(range: { from: string; to: string }): Promise<{ kategori: Kategori; toplam: number }[]> {
-  const totals = new Map<Kategori, number>();
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select('kategori,toplam_tutar')
-      .gte('tarih', range.from)
-      .lt('tarih', range.to)
-      .order('id')
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    for (const r of data ?? []) {
-      const k = r.kategori as Kategori;
-      totals.set(k, (totals.get(k) ?? 0) + Number(r.toplam_tutar));
-    }
-    if (!data || data.length < PAGE_SIZE) break;
-  }
-  return [...totals.entries()].map(([kategori, toplam]) => ({ kategori, toplam: round2(toplam) }));
-}
-
 /**
  * Aynı fiş olabilecek kayıtlar (mükerrer kayıt uyarısı için): aynı tarihli fişler arasından
  * fiş no / VKN / tutar karşılaştırmasıyla seçilir (bkz. duplicateLevel).
@@ -438,6 +417,13 @@ export async function getRecentReceipts(limit = 30): Promise<ReceiptRecord[]> {
     .map(toRecord)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, limit);
+}
+
+/** Muhasebeciye henüz gönderilmemiş fiş sayısı (satırları indirmeden) */
+export async function bekleyenSayisi(): Promise<number> {
+  const { count, error } = await supabase.from(TABLE).select('id', { count: 'exact', head: true }).is('muhasebe_gonderildi_at', null);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
 }
 
 /** Tüm zamanlardaki fiş sayısı (satırları indirmeden). */

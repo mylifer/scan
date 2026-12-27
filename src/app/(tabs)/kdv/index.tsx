@@ -1,20 +1,23 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '../../../components/ui/Icon';
 import { ListRow, ListSection } from '../../../components/ui/List';
 import { useFaturaIsaretleri } from '../../../hooks/useFaturaIsaretleri';
+import { useHaric } from '../../../hooks/useHaric';
 import { useUserExtras } from '../../../hooks/useUserExtras';
+import { ayFarki, beyanDonemi, beyanDurumu } from '../../../lib/beyan';
 import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from '../../../lib/devredenKdv';
-import { HARIC_KEY, ayAraligi as ayGunleri } from '../../../lib/efaturaOzet';
+import { ayAraligi as ayGunleri } from '../../../lib/efaturaOzet';
 import { errorMessage } from '../../../lib/errors';
 import { isaretNotlari } from '../../../lib/fisIsareti';
 import { capitalizeTr, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';
+import { faturaListesi, fisListesi, type KdvListe, kdvListeSec, listeBos, SAYILMAYAN } from '../../../lib/kdvListe';
 import { useWide } from '../../../lib/layout';
-import { devredenFisAylari, type KdvAy, kdvAyHesapla } from '../../../lib/kdvAy';
+import { devredenFisAylari, kdvAyAyrintisi } from '../../../lib/kdvAy';
+import { todayIso } from '../../../lib/taxCalendar';
 import { fontFamily, tabular, type as t, useShadcnTheme, useTheme } from '../../../lib/theme';
 import { Badge } from '../../../components/web/Badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/web/Card';
@@ -45,8 +48,9 @@ export default function KdvScreen() {
   const theme = useTheme();
   const st = useShadcnTheme();
   const wide = useWide();
-  const [offset, setOffset] = useState(0);
-  const [sonuclar, setSonuclar] = useState<Record<string, KdvAy>>({});
+  // Beyan edilecek ayla açılır (genellikle geçen ay); bu ay henüz tamamlanmadı
+  const [offset, setOffset] = useState(() => ayFarki(beyanDonemi(todayIso()), todayIso()));
+  const [sonuclar, setSonuclar] = useState<Record<string, ReturnType<typeof kdvAyAyrintisi>>>({});
   /** Aya göre gelen e-Faturalar (faaliyet işareti notu için; toplamdan çıkarılanlar hariç) */
   const [gelenler, setGelenler] = useState<Record<string, EFatura[]>>({});
   const isaret = useFaturaIsaretleri();
@@ -57,7 +61,7 @@ export default function KdvScreen() {
    * zamanı (yoksa e-Fatura tutarları henüz eksiktir).
    */
   const [qnbNot, setQnbNot] = useState<Record<string, { durum: 'yukleniyor' | 'hata'; at: number | null; mesaj?: string }>>({});
-  const [haric, setHaric] = useState<ReadonlySet<string>>(new Set());
+  const haric = useHaric();
 
   // Önceki dönemden devreden KDV: son beyannamedeki tutardan başlar, aradaki aylar hesaplanarak bulunur
   const extras = useUserExtras();
@@ -65,16 +69,9 @@ export default function KdvScreen() {
   const [yenileme, setYenileme] = useState(0);
 
   const ay = ayAraligi(offset);
-  const kdv = sonuclar[ay.from];
+  const kdv = sonuclar[ay.from]?.ozet;
+  const listeler = sonuclar[ay.from]?.listeler;
   const hata = hatalar[ay.from];
-
-  useFocusEffect(
-    useCallback(() => {
-      AsyncStorage.getItem(HARIC_KEY)
-        .then((raw) => setHaric(new Set(raw ? (JSON.parse(raw) as string[]) : [])))
-        .catch(() => {});
-    }, []),
-  );
 
   const yukle = useCallback(
     async (yenile: boolean) => {
@@ -95,7 +92,7 @@ export default function KdvScreen() {
         const kOnceki = (await Promise.all(oncekiAylar.map(kayitliOnceki))).flatMap((x) => x ?? []);
         setSonuclar((s) => ({
           ...s,
-          [a.from]: kdvAyHesapla(kGelen?.donem.faturalar ?? [], kGiden?.donem.faturalar ?? [], fisler, haric, ayKodu, undefined, kOnceki),
+          [a.from]: kdvAyAyrintisi(kGelen?.donem.faturalar ?? [], kGiden?.donem.faturalar ?? [], fisler, haric, ayKodu, undefined, kOnceki),
         }));
         setHatalar(({ [a.from]: _, ...rest }) => rest);
         // QNB girişi daha önce başarısız olduysa (hesap kilitlenmesin) yalnızca canlı QNB sorgusu atlanır
@@ -125,7 +122,7 @@ export default function KdvScreen() {
         ]);
         const gelen = v.gelenOk ? v.gelen : (kGelen?.donem.faturalar ?? []);
         const giden = v.gidenOk ? v.giden : (kGiden?.donem.faturalar ?? []);
-        setSonuclar((s) => ({ ...s, [a.from]: kdvAyHesapla(gelen, giden, fisler, haric, ayKodu, undefined, onceki.faturalar) }));
+        setSonuclar((s) => ({ ...s, [a.from]: kdvAyAyrintisi(gelen, giden, fisler, haric, ayKodu, undefined, onceki.faturalar) }));
         const sayilan = gelen.filter((f) => !haric.has(f.ettn.toLowerCase()));
         setGelenler((s) => ({ ...s, [a.from]: sayilan }));
         void faturaIsaretDeposu.yukle(sayilan, v.gelenOk && !v.qnbHatasi);
@@ -176,6 +173,14 @@ export default function KdvScreen() {
     return yukle(true);
   };
 
+  const beyan = beyanDurumu(ay.from.slice(0, 7), todayIso());
+  const listeAc = (l: KdvListe) => {
+    haptics.select();
+    kdvListeSec(l);
+    router.push('/kdv-liste');
+  };
+  const ayAdi = capitalizeTr(ay.label.split(' ')[0] ?? '');
+
   const sonucMetni = kdv ? (sonuc >= 0 ? 'Bu ay ödenecek KDV' : 'Sonraki aya devreden KDV') : '';
 
   return (
@@ -207,6 +212,14 @@ export default function KdvScreen() {
         <AyButon yon="right" label="Sonraki ay" disabled={offset === 0} onPress={() => setOffset((o) => Math.min(0, o + 1))} />
       </View>
 
+      <Text
+        style={[
+          wide ? styles.periodTextWide : t.footnote,
+          { color: beyan.yakin ? theme.orange : theme.secondaryLabel, marginHorizontal: wide ? 0 : 32, marginBottom: 14, textAlign: wide ? 'left' : 'center' },
+        ]}>
+        {beyan.metin}
+      </Text>
+
       {hata ? (
         <ListSection footer={hata.login ? `${hata.message}\n\nHesabınız kilitlenmesin diye otomatik olarak tekrar denenmez.` : hata.message}>
           <ListRow title={hata.login ? 'QNB girişi başarısız' : 'KDV hesaplanamadı'} subtitle="Tekrar denemek için dokunun" tone="action" onPress={() => yukle(true)} />
@@ -219,47 +232,6 @@ export default function KdvScreen() {
 
       {kdv ? (
         <View style={[styles.cards, wide && styles.cardsWide]}>
-          <Kart
-            baslik="Kestiğim KDV"
-            aciklama="Giden faturalarımda müşteriden aldığım"
-            tutar={kdv.kestigim.faturada}
-            satirlar={[
-              { ad: `Faturada yazan (${kdv.kestigim.adet} fatura)`, tutar: kdv.kestigim.faturada },
-              ...(kdv.kestigim.tevkifat ? [{ ad: 'Alıcının ödediği tevkifat', tutar: -kdv.kestigim.tevkifat, soluk: true }] : []),
-              ...(kdv.kestigim.tevkifat ? [{ ad: 'Benim beyan edeceğim', tutar: kdv.kestigim.beyan, kalin: true }] : []),
-            ]}
-          />
-          <Kart
-            baslik="Düşebileceğim KDV"
-            aciklama="Gelen faturalarımda ve fişlerimde ödediğim"
-            tutar={kdv.dusulebilir}
-            satirlar={[
-              { ad: `Gelen e-Faturalar (${kdv.gelenEfatura.adet})`, tutar: kdv.gelenEfatura.kdv },
-              ...(kdv.fis.devredenler && kdv.fis.devredenler.length > 0
-                ? [
-                    { ad: `${capitalizeTr(ay.label.split(' ')[0] ?? '')} Fişleri (${kdv.fis.buAyAdet ?? 0})`, tutar: kdv.fis.buAyKdv ?? 0 },
-                    ...kdv.fis.devredenler.map((d) => ({
-                      ad: `${d.etiket} (${d.adet})`,
-                      tutar: d.kdv,
-                    })),
-                  ]
-                : [{ ad: `Taranan fişler (${kdv.fis.adet})`, tutar: kdv.fis.kdv }]),
-              ...(kdv.iade.adet ? [{ ad: `İade ettiğim alışlar (${kdv.iade.adet})`, tutar: -kdv.iade.kdv }] : []),
-            ]}
-            not={[
-              kdv.fis.eslesen ? `${kdv.fis.eslesen} fiş bir e-Faturayla aynı alışveriş olduğu için iki kez sayılmadı.` : '',
-              kdv.gelenEfatura.eksik ? `${kdv.gelenEfatura.eksik} e-Faturanın KDV bilgisi QNB'den gelmedi.` : '',
-              kdv.iade.adet ? 'Kestiğim iade faturalarının KDV\'si, o alışları daha önce indirdiğim için buradan düşüldü.' : '',
-              kdv.fis.suresiGecen
-                ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`
-                : '',
-              ...isaretNotlari(kdv.fis),
-              faturaIsaretNotu(gelenler[ay.from] ?? [], isaret.isaretler) ?? '',
-              kdv.fis.adet ? 'Muhasebeciye gönderilen fişler gönderim ayından bir önceki aydan düşer; gönderilmeyenler bu ay gönderilecek varsayılır. Bu ay tarihli fişler kendi ayında kalır.' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          />
           <View
             style={[
               styles.sonuc,
@@ -300,7 +272,67 @@ export default function KdvScreen() {
               ) : null}
             </View>
           </View>
+          <Kart
+            onListe={listeAc}
+            baslik="Kestiğim KDV"
+            aciklama="Giden faturalarımda müşteriden aldığım"
+            tutar={kdv.kestigim.faturada}
+            satirlar={[
+              { ad: `Faturada yazan (${kdv.kestigim.adet} fatura)`, tutar: kdv.kestigim.faturada, liste: faturaListesi('Kestiğim Faturalar', listeler!.satis, 'giden') },
+              ...(kdv.kestigim.tevkifat ? [{ ad: 'Alıcının ödediği tevkifat', tutar: -kdv.kestigim.tevkifat, soluk: true }] : []),
+              ...(kdv.kestigim.tevkifat ? [{ ad: 'Benim beyan edeceğim', tutar: kdv.kestigim.beyan, kalin: true }] : []),
+            ]}
+          />
+          <Kart
+            onListe={listeAc}
+            baslik="Düşebileceğim KDV"
+            aciklama="Gelen faturalarımda ve fişlerimde ödediğim"
+            tutar={kdv.dusulebilir}
+            satirlar={[
+              { ad: `Gelen e-Faturalar (${kdv.gelenEfatura.adet})`, tutar: kdv.gelenEfatura.kdv, liste: faturaListesi('Gelen e-Faturalar', listeler!.gelen, 'gelen') },
+              ...(kdv.fis.devredenler && kdv.fis.devredenler.length > 0
+                ? [
+                    { ad: `${ayAdi} Fişleri (${kdv.fis.buAyAdet ?? 0})`, tutar: kdv.fis.buAyKdv ?? 0, liste: fisListesi(`${ayAdi} Fişleri`, listeler!.fisler[ay.from.slice(0, 7)]) },
+                    ...kdv.fis.devredenler.map((d) => ({
+                      ad: `${d.etiket} (${d.adet})`,
+                      tutar: d.kdv,
+                      liste: fisListesi(d.etiket, listeler!.fisler[d.ay]),
+                    })),
+                  ]
+                : [{ ad: `Taranan fişler (${kdv.fis.adet})`, tutar: kdv.fis.kdv, liste: fisListesi('Taranan Fişler', Object.values(listeler!.fisler).flat()) }]),
+              ...(kdv.iade.adet ? [{ ad: `İade ettiğim alışlar (${kdv.iade.adet})`, tutar: -kdv.iade.kdv, liste: faturaListesi('İade Ettiğim Alışlar', listeler!.iade, 'giden') }] : []),
+            ]}
+            not={[
+              kdv.fis.eslesen ? `${kdv.fis.eslesen} fiş bir e-Faturayla aynı alışveriş olduğu için iki kez sayılmadı.` : '',
+              kdv.gelenEfatura.eksik ? `${kdv.gelenEfatura.eksik} e-Faturanın KDV bilgisi QNB'den gelmedi.` : '',
+              kdv.iade.adet ? 'Kestiğim iade faturalarının KDV\'si, o alışları daha önce indirdiğim için buradan düşüldü.' : '',
+              kdv.fis.suresiGecen
+                ? `${kdv.fis.suresiGecen.adet} fişin KDV'si (${formatTL(kdv.fis.suresiGecen.kdv)}) sayılmadı: indirim süresi fişin yılını izleyen yılın sonunda doluyor.`
+                : '',
+              ...isaretNotlari(kdv.fis),
+              faturaIsaretNotu(gelenler[ay.from] ?? [], isaret.isaretler) ?? '',
+              kdv.fis.adet ? 'Muhasebeciye gönderilen fişler gönderim ayından bir önceki aydan düşer; gönderilmeyenler bu ay gönderilecek varsayılır. Bu ay tarihli fişler kendi ayında kalır.' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          />
         </View>
+      ) : null}
+      {listeler && (listeler.eslesen.length || listeler.suresiGecen.length || listeler.kdvDisi.length || listeler.haric.length) ? (
+        <ListSection header="Hesaba katılmayanlar">
+          {listeler.eslesen.length ? (
+            <ListRow title={`e-Faturası olan fişler (${listeler.eslesen.length})`} chevron onPress={() => listeAc(fisListesi('e-Faturası Olan Fişler', listeler.eslesen, SAYILMAYAN.eslesen))} />
+          ) : null}
+          {listeler.suresiGecen.length ? (
+            <ListRow title={`Süresi dolan fişler (${listeler.suresiGecen.length})`} chevron onPress={() => listeAc(fisListesi('Süresi Dolan Fişler', listeler.suresiGecen, SAYILMAYAN.suresiGecen))} />
+          ) : null}
+          {listeler.kdvDisi.length ? (
+            <ListRow title={`KDV'ye dahil etmedikleriniz (${listeler.kdvDisi.length})`} chevron onPress={() => listeAc(fisListesi("KDV'ye Dahil Olmayanlar", listeler.kdvDisi, SAYILMAYAN.kdvDisi))} />
+          ) : null}
+          {listeler.haric.length ? (
+            <ListRow title={`Olağan dışı faturalar (${listeler.haric.length})`} subtitle="Tüm Aylar özetinden yine de saydırabilirsiniz" chevron onPress={() => listeAc(faturaListesi('Olağan Dışı Faturalar', listeler.haric, 'giden', SAYILMAYAN.haric))} />
+          ) : null}
+        </ListSection>
       ) : null}
       {kdv && yukleniyor === ay.from && !qnbNot[ay.from] ? <ActivityIndicator style={{ marginBottom: 20 }} /> : null}
 
@@ -381,12 +413,15 @@ function Kart({
   tutar,
   satirlar,
   not,
+  onListe,
 }: {
   baslik: string;
   aciklama: string;
   tutar: number;
-  satirlar: { ad: string; tutar: number; soluk?: boolean; kalin?: boolean }[];
+  satirlar: { ad: string; tutar: number; soluk?: boolean; kalin?: boolean; liste?: KdvListe }[];
   not?: string;
+  /** Tutarın arkasındaki fiş ya da faturaları açar */
+  onListe: (l: KdvListe) => void;
 }) {
   const theme = useTheme();
   const st = useShadcnTheme();
@@ -405,7 +440,13 @@ function Kart({
       <Text style={[styles.buyuk, tabular, { color: wide ? st.cardForeground : theme.label }]}>{formatTL(tutar)}</Text>
       <View style={[styles.ayrinti, { borderTopColor: wide ? st.border : theme.separator }]}>
         {satirlar.map((s) => (
-          <View key={s.ad} style={styles.satir}>
+          <Pressable
+            key={s.ad}
+            disabled={!s.liste || listeBos(s.liste)}
+            accessibilityRole={s.liste && !listeBos(s.liste) ? 'button' : undefined}
+            accessibilityHint={s.liste && !listeBos(s.liste) ? 'Listeyi açar' : undefined}
+            onPress={() => s.liste && onListe(s.liste)}
+            style={({ pressed }) => [styles.satir, styles.dokun, pressed && { opacity: 0.5 }]}>
             <Text style={[t.subhead, { color: s.soluk ? (wide ? st.mutedForeground : theme.secondaryLabel) : wide ? st.cardForeground : theme.label, fontWeight: s.kalin ? '600' : '400', flexShrink: 1 }]}>
               {s.ad}
             </Text>
@@ -419,8 +460,9 @@ function Kart({
                 },
               ]}>
               {s.tutar < 0 ? `−${formatTL(-s.tutar)}` : formatTL(s.tutar)}
+              {s.liste && !listeBos(s.liste) ? <Text style={{ color: wide ? st.mutedForeground : theme.tertiaryLabel }}>{'  ›'}</Text> : null}
             </Text>
-          </View>
+          </Pressable>
         ))}
       </View>
       {not ? <Text style={[t.footnote, { color: wide ? st.mutedForeground : theme.secondaryLabel, marginTop: 4 }]}>{not}</Text> : null}
@@ -469,6 +511,7 @@ const styles = StyleSheet.create({
   kartBaslik: { fontWeight: '600', letterSpacing: 0.3 },
   buyuk: { fontSize: 32, lineHeight: 38, fontWeight: '700' },
   ayrinti: { marginTop: 8, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
+  dokun: { minHeight: 32, alignItems: 'center' },
   satir: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   sonuc: { borderRadius: 14, padding: 16, gap: 4 },
 });

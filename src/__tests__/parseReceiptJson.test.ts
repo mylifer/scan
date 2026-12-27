@@ -53,7 +53,14 @@ describe('parseReceiptJson', () => {
   it('emin olunamayan alanları süzer; yoksa alan hiç eklenmez', () => {
     const d = parseReceiptJson('{"firmaAdi":"X","toplamTutar":10,"eminOlunmayanlar":["toplamTutar","uydurma","tarih","toplamTutar"]}');
     assert.deepEqual(d.eminOlunmayanlar, ['tarih', 'toplamTutar']);
-    assert.equal('eminOlunmayanlar' in parseReceiptJson('{"firmaAdi":"X","eminOlunmayanlar":[]}'), false);
-    assert.equal('eminOlunmayanlar' in parseReceiptJson('{"firmaAdi":"X","eminOlunmayanlar":"tarih"}'), false);
+    assert.equal('eminOlunmayanlar' in parseReceiptJson('{"firmaAdi":"X","tarih":"05.11.2026","eminOlunmayanlar":[]}'), false);
+    assert.equal('eminOlunmayanlar' in parseReceiptJson('{"firmaAdi":"X","tarih":"05.11.2026","eminOlunmayanlar":"tarih"}'), false);
+  });
+  it('okunamayan tarih bugünle doldurulur ama işaretlenir (toplu onay atlasın)', () => {
+    for (const tarih of ['', ',"tarih":null', ',"tarih":"??"', ',"tarih":"45.13.2026"']) {
+      const d = parseReceiptJson(`{"firmaAdi":"X","toplamTutar":10${tarih},"eminOlunmayanlar":["toplamTutar"]}`);
+      assert.deepEqual(d.eminOlunmayanlar, ['tarih', 'toplamTutar']);
+      assert.match(d.tarih, /^\d{2}\.\d{2}\.\d{4}$/);
+    }
   });
 });

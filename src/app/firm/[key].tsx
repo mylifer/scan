@@ -208,7 +208,7 @@ export default function FirmDetailScreen() {
           <ListRow title="Çevrimdışı · son veriler gösteriliyor" subtitle={error} tone="action" onPress={refresh} />
         </ListSection>
       )}
-      <SummaryCard total={s.total} kdv={s.kdv} count={s.count} compare={null} />
+      <SummaryCard baslik="FİŞ TOPLAMI" total={s.total} kdv={s.kdv} count={s.count} compare={null} />
 
       <ListSection header="Bilgiler">
         <ListRow title="Ortalama Fiş" value={formatTL(s.average)} />

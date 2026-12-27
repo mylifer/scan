@@ -35,3 +35,17 @@ export function switchMode(p: Period, mode: Period['mode'], now = new Date()): P
 export function stepPeriod(p: Period, delta: number): Period {
   return p.mode === 'all' ? p : { ...p, offset: Math.min(0, p.offset + delta) };
 }
+
+/** Ekranlar arasında dönemi taşımak için: "2026-09", "2026" ya da "hepsi" */
+export const donemKodu = (p: Period, now = new Date()): string => periodRange(p, now)?.fileTag ?? 'hepsi';
+
+/** donemKodu'nun tersi; tanınmayan ya da gelecekteki dönem için null */
+export function donemOku(kod: string | undefined, now = new Date()): Period | null {
+  if (kod === 'hepsi') return { mode: 'all' };
+  const m = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/.exec(kod ?? '');
+  if (!m) return null;
+  const yil = Number(m[1]) - now.getFullYear();
+  const offset = m[2] ? yil * 12 + Number(m[2]) - 1 - now.getMonth() : yil;
+  if (offset > 0) return null;
+  return { mode: m[2] ? 'month' : 'year', offset };
+}

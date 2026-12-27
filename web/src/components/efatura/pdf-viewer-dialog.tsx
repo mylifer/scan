@@ -1,6 +1,6 @@
 "use client";
 
-import { formatTL } from "@shared/lib/format";
+import { formatTL, isoToTrDate } from "@shared/lib/format";
 import type { CachedPdf } from "@shared/services/efatura/pdfCache";
 import { Download, FileText, Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -87,7 +87,7 @@ function PdfViewerContent({
                   {fatura.unvan || "e-Fatura Önizleme"}
                 </Modal.Heading>
                 <p className="break-all text-sm text-muted">
-                  {fatura.belgeNo || fatura.ettn} · {fatura.tarih} ·{" "}
+                  {fatura.belgeNo || fatura.ettn} · {isoToTrDate(fatura.tarih)} ·{" "}
                   <span className="font-semibold text-foreground whitespace-nowrap">
                     {`${formatTL(fatura.tutar)} ${fatura.paraBirimi}`}
                   </span>

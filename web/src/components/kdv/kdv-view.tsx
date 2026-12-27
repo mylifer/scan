@@ -1,12 +1,16 @@
 "use client";
 
+import { ayFarki, beyanDonemi, beyanDurumu } from "@shared/lib/beyan";
 import { ayAdiYil, aySonucu, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from "@shared/lib/devredenKdv";
 import { isaretNotlari } from "@shared/lib/fisIsareti";
 import { formatTL } from "@shared/lib/format";
-import { ayEkle, devredenFisAylari, kdvAyHesapla, type KdvAy } from "@shared/lib/kdvAy";
+import { haricKumesi, haricNotu } from "@shared/lib/haricFaturalar";
+import { ayEkle, devredenFisAylari, kdvAyAyrintisi } from "@shared/lib/kdvAy";
+import { faturaListesi, fisListesi, type KdvListe, SAYILMAYAN } from "@shared/lib/kdvListe";
 import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir, QNB_TIMEOUT_MS } from "@shared/lib/kdvYukle";
 import { faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { withTimeout } from "@shared/lib/retry";
+import { todayIso } from "@shared/lib/taxCalendar";
 import type { ReceiptRecord } from "@shared/types/receipt";
 import {
   Calculator,
@@ -23,13 +27,15 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Chip, Skeleton, Spinner, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, Link, Skeleton, Spinner, toast } from "@heroui/react";
 import { PageHeader } from "@/components/layout/page-header";
 import { fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
 import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
+import { saveHaric } from "@/lib/haric";
 import { listReceiptsForKdv } from "@/lib/receipts";
 import { useUserExtras } from "@/lib/user-extras";
 import { DevredenDialog } from "./devreden-dialog";
+import { KdvListeDialog } from "./kdv-liste-dialog";
 
 /** "2026-09" ayının bu aya göre offset'i (getMonthBounds / önbellek anahtarları offset ile çalışır) */
 function ayOffset(ay: string): number {
@@ -45,7 +51,7 @@ function kayitliOnceki(ay: string): EFatura[] | null {
 }
 
 /** Bir ayın devredensiz KDV sonucu (devreden KDV zinciri için); e-Faturaları alınamıyorsa null */
-function ayKdvSonucu(ay: string): Promise<number | null> {
+function ayKdvSonucu(ay: string, haric: ReadonlySet<string>): Promise<number | null> {
   return aySonucu(ay, {
     fisler: (a) => withTimeout(listReceiptsForKdv({ from: `${a}-01`, to: `${ayEkle(a, 1)}-01` }), FIS_TIMEOUT_MS, "Fiş sorgusu"),
     donem: async (yon, a) => {
@@ -55,11 +61,13 @@ function ayKdvSonucu(ay: string): Promise<number | null> {
         return readPersistedDonem(yon, ayOffset(a))?.data.faturalar ?? null;
       }
     },
-  });
+  }, haric);
 }
 
 export function KdvView() {
-  const [offset, setOffset] = useState(0);
+  // Beyan edilecek ayla açılır (genellikle geçen ay); bu ay henüz tamamlanmadı
+  const [offset, setOffset] = useState(() => ayFarki(beyanDonemi(todayIso()), todayIso()));
+  const [liste, setListe] = useState<KdvListe | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const [state, setState] = useState<{
@@ -178,14 +186,35 @@ export function KdvView() {
   }, [state.gelen, state.qnb, isaret.surum]);
   const faturaNotu = state.key === activeKey ? faturaIsaretNotu(state.gelen, isaret.isaretler) : null;
 
-  // KDV hesaplaması
-  const kdv = useMemo<KdvAy | null>(() => {
-    if (state.key !== activeKey) return null;
-    return kdvAyHesapla(state.gelen, state.giden, state.fisler, undefined, monthInfo.baslangic.slice(0, 7), undefined, state.oncekiGelen);
-  }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.oncekiGelen, monthInfo.baslangic]);
-
   // Önceki dönemden devreden KDV: son beyannamedeki tutardan başlar, aradaki aylar hesaplanarak bulunur
   const { extras, reload: reloadExtras } = useUserExtras();
+  // Olağan dışı faturalar telefondaki seçime göre hariç tutulur: iki yerde aynı KDV görünür
+  const haricKaydi = extras?.haric ?? null;
+  const haric = useMemo(() => haricKumesi(haricKaydi), [haricKaydi]);
+  const [haricYaziliyor, setHaricYaziliyor] = useState(false);
+  const haricDegistir = async (dahil: boolean) => {
+    if (!haricKaydi) return;
+    setHaricYaziliyor(true);
+    try {
+      await saveHaric({ ...haricKaydi, dahil });
+      await reloadExtras();
+    } catch (err) {
+      toast.danger(err instanceof Error ? err.message : "Kaydedilemedi.");
+    } finally {
+      setHaricYaziliyor(false);
+    }
+  };
+
+  // KDV hesaplaması
+  const sonucu = useMemo(() => {
+    if (state.key !== activeKey) return null;
+    return kdvAyAyrintisi(state.gelen, state.giden, state.fisler, haric, monthInfo.baslangic.slice(0, 7), undefined, state.oncekiGelen);
+  }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.oncekiGelen, monthInfo.baslangic, haric]);
+  const kdv = sonucu?.ozet ?? null;
+  const listeler = sonucu?.listeler;
+  /** Bu aydaki, kullanıcının yine de saydırdığı olağan dışı faturalar */
+  const dahilOlagandisi = haricKaydi?.dahil ? state.giden.filter((f) => haricKaydi.ettnler.includes(f.ettn.toLowerCase())).length : 0;
+
   const [devredenler, setDevredenler] = useState<Record<string, DevredenSonuc>>({});
   const [yenileme, setYenileme] = useState(0);
   const [duzenle, setDuzenle] = useState(false);
@@ -197,16 +226,18 @@ export function KdvView() {
   useEffect(() => {
     let iptal = false;
     const k = kayitAy !== undefined && kayitTutar !== undefined ? { ay: kayitAy, tutar: kayitTutar } : null;
-    void devredenHesapla(k, hedefAy, ayKdvSonucu).then((d) => {
+    void devredenHesapla(k, hedefAy, (m) => ayKdvSonucu(m, haric)).then((d) => {
       if (!iptal) setDevredenler((s) => ({ ...s, [devredenKey]: d }));
     });
     return () => {
       iptal = true;
     };
-  }, [devredenKey, hedefAy, kayitAy, kayitTutar, yenileme]);
+  }, [devredenKey, hedefAy, kayitAy, kayitTutar, haric, yenileme]);
   const devreden = extras ? devredenler[devredenKey] : undefined;
   const sonuc = netSonuc(kdv?.sonuc ?? 0, devreden?.durum === "var" ? devreden.tutar : 0);
 
+  const beyan = beyanDurumu(hedefAy, todayIso());
+  const ayAdi = monthInfo.label.split(" ")[0] ?? "";
   const isOdenecek = sonuc > 0;
   const isDevreden = sonuc < 0;
 
@@ -289,6 +320,31 @@ export function KdvView() {
         )
       ) : null}
 
+      <div className={`flex items-center gap-1.5 text-sm ${beyan.yakin ? "font-medium text-warning" : "text-muted"}`}>
+        <Clock className="size-4 shrink-0" />
+        {beyan.metin}
+      </div>
+
+      {(listeler?.haric.length ?? 0) > 0 || dahilOlagandisi > 0 ? (
+        <Alert status="warning">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>Olağan dışı yüksek tutarlı fatura</Alert.Title>
+            <Alert.Description>
+              {listeler?.haric.length ? haricNotu(listeler.haric.length) : `${dahilOlagandisi} olağan dışı fatura isteğinizle hesaba katıldı.`} Seçiminiz telefonda da geçerlidir.
+            </Alert.Description>
+          </Alert.Content>
+          {listeler?.haric.length ? (
+            <Button size="sm" variant="secondary" onPress={() => setListe(faturaListesi("Olağan Dışı Faturalar", listeler.haric, "giden", SAYILMAYAN.haric))}>
+              Göster
+            </Button>
+          ) : null}
+          <Button size="sm" variant="secondary" isDisabled={haricYaziliyor} onPress={() => void haricDegistir(!haricKaydi?.dahil)}>
+            {haricKaydi?.dahil ? "Hariç tut" : "Yine de say"}
+          </Button>
+        </Alert>
+      ) : null}
+
       {/* Ana Net KDV Sonuç Kartı */}
       <Card
         className={
@@ -367,6 +423,7 @@ export function KdvView() {
           ) : null}
         </Card>
       ) : null}
+      {liste ? <KdvListeDialog liste={liste} onClose={() => setListe(null)} /> : null}
       {duzenle ? <DevredenDialog kayit={kayit} onClose={() => setDuzenle(false)} onSaved={reloadExtras} /> : null}
 
       {/* İki Sütunlu Ayrıntı: Kestiğim KDV vs Düşülebilir KDV */}
@@ -383,7 +440,7 @@ export function KdvView() {
           <Card.Content className="space-y-4">
             <div className="space-y-2 rounded-lg border bg-default/20 p-4 text-sm font-sans">
               <div className="flex justify-between">
-                <span className="text-muted">Faturada Yazan KDV:</span>
+                <ListeAc ad={`Faturada Yazan KDV (${kdv?.kestigim.adet ?? 0})`} onPress={listeler?.satis.length ? () => setListe(faturaListesi("Kestiğim Faturalar", listeler.satis, "giden")) : undefined} />
                 <span className="font-medium tabular-nums">
                   {loading ? <Skeleton className="h-4 w-20" /> : `${formatTL(kdv?.kestigim.faturada ?? 0)}`}
                 </span>
@@ -422,9 +479,11 @@ export function KdvView() {
           <Card.Content className="space-y-4">
             <div className="space-y-2 rounded-lg border bg-default/20 p-4 text-sm font-sans">
               <div className="flex justify-between">
-                <span className="flex items-center gap-1.5 text-muted">
-                  <FileSpreadsheet className="size-3.5" /> Gelen e-Faturalar ({kdv?.gelenEfatura.adet ?? 0}):
-                </span>
+                <ListeAc
+                  ikon={<FileSpreadsheet className="size-3.5" />}
+                  ad={`Gelen e-Faturalar (${kdv?.gelenEfatura.adet ?? 0})`}
+                  onPress={listeler?.gelen.length ? () => setListe(faturaListesi("Gelen e-Faturalar", listeler.gelen, "gelen")) : undefined}
+                />
                 <span className="font-medium tabular-nums">
                   {loading ? <Skeleton className="h-4 w-20" /> : `${formatTL(kdv?.gelenEfatura.kdv ?? 0)}`}
                 </span>
@@ -432,9 +491,11 @@ export function KdvView() {
 
               {/* Taranan POS Fişleri (Bu ayın fişleri) */}
               <div className="flex justify-between">
-                <span className="flex items-center gap-1.5 text-muted">
-                  <Receipt className="size-3.5" /> {(kdv?.fis.devredenler?.length ?? 0) > 0 ? `${monthInfo.label.split(" ")[0]} Fişleri` : "Taranan POS Fişleri"} ({kdv?.fis.buAyAdet ?? kdv?.fis.adet ?? 0}):
-                </span>
+                <ListeAc
+                  ikon={<Receipt className="size-3.5" />}
+                  ad={`${(kdv?.fis.devredenler?.length ?? 0) > 0 ? `${ayAdi} Fişleri` : "Taranan POS Fişleri"} (${kdv?.fis.buAyAdet ?? kdv?.fis.adet ?? 0})`}
+                  onPress={listeler?.fisler[hedefAy]?.length ? () => setListe(fisListesi(`${ayAdi} Fişleri`, listeler.fisler[hedefAy])) : undefined}
+                />
                 <span className="font-medium tabular-nums">
                   {loading ? <Skeleton className="h-4 w-20" /> : `${formatTL(kdv?.fis.buAyKdv ?? kdv?.fis.kdv ?? 0)}`}
                 </span>
@@ -443,9 +504,11 @@ export function KdvView() {
               {/* Daha eski tarihli olup bu dönemde indirilen fişler */}
               {kdv?.fis.devredenler?.map((d) => (
                 <div key={d.ay} className="flex justify-between text-muted">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="size-3.5 text-amber-500" /> {d.etiket} ({d.adet}):
-                  </span>
+                  <ListeAc
+                    ikon={<Clock className="size-3.5 text-amber-500" />}
+                    ad={`${d.etiket} (${d.adet})`}
+                    onPress={() => setListe(fisListesi(d.etiket, listeler?.fisler[d.ay]))}
+                  />
                   <span className="font-medium tabular-nums text-foreground">
                     {formatTL(d.kdv)}
                   </span>
@@ -454,7 +517,7 @@ export function KdvView() {
 
               {(kdv?.iade.adet ?? 0) > 0 && (
                 <div className="flex justify-between text-danger">
-                  <span>Kestiğim İadeler ({kdv?.iade.adet} adet):</span>
+                  <ListeAc ad={`Kestiğim İadeler (${kdv?.iade.adet} adet)`} onPress={() => setListe(faturaListesi("İade Ettiğim Alışlar", listeler?.iade ?? [], "giden"))} />
                   <span className="tabular-nums">
                     -{formatTL(kdv?.iade.kdv ?? 0)}
                   </span>
@@ -485,6 +548,24 @@ export function KdvView() {
                 <span>{not}</span>
               </div>
             ))}
+
+            <div className="flex flex-wrap gap-2">
+              {listeler?.eslesen.length ? (
+                <Button size="sm" variant="tertiary" onPress={() => setListe(fisListesi("e-Faturası Olan Fişler", listeler.eslesen, SAYILMAYAN.eslesen))}>
+                  e-Faturası olan fişler ({listeler.eslesen.length})
+                </Button>
+              ) : null}
+              {listeler?.suresiGecen.length ? (
+                <Button size="sm" variant="tertiary" onPress={() => setListe(fisListesi("Süresi Dolan Fişler", listeler.suresiGecen, SAYILMAYAN.suresiGecen))}>
+                  Süresi dolan fişler ({listeler.suresiGecen.length})
+                </Button>
+              ) : null}
+              {listeler?.kdvDisi.length ? (
+                <Button size="sm" variant="tertiary" onPress={() => setListe(fisListesi("KDV'ye Dahil Olmayanlar", listeler.kdvDisi, SAYILMAYAN.kdvDisi))}>
+                  KDV&apos;ye dahil etmedikleriniz ({listeler.kdvDisi.length})
+                </Button>
+              ) : null}
+            </div>
 
             {(kdv?.fis.eslesen ?? 0) > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-muted">
@@ -524,4 +605,14 @@ function saatEtiketi(at: number): string {
   return new Date().toDateString() === d.toDateString()
     ? `bugün ${saat}`
     : `${d.toLocaleDateString("tr-TR", { day: "numeric", month: "long" })} ${saat}`;
+}
+
+/** Tutar satırının adı; listesi varsa tıklanınca o tutarı oluşturan kayıtları açar */
+function ListeAc({ ad, ikon, onPress }: { ad: string; ikon?: React.ReactNode; onPress?: () => void }) {
+  return (
+    <span className="flex items-center gap-1.5 text-muted">
+      {ikon}
+      {onPress ? <Link onPress={onPress}>{ad}</Link> : <span>{ad}</span>}
+    </span>
+  );
 }

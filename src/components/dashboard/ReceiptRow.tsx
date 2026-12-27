@@ -16,9 +16,11 @@ interface RowProps {
   isLast?: boolean;
   /** Seçim modunda: işaretli mi (undefined = seçim modu kapalı) */
   selected?: boolean;
+  /** Alt satırın başında (ör. eklenme zamanı); verilirse KDV yazılmaz */
+  not?: string;
 }
 
-export function ReceiptRow({ receipt: r, onPress, isLast, selected }: RowProps) {
+export function ReceiptRow({ receipt: r, onPress, isLast, selected, not }: RowProps) {
   const theme = useTheme();
   const meta = categoryMeta(r.kategori);
   const selecting = selected !== undefined;
@@ -28,9 +30,10 @@ export function ReceiptRow({ receipt: r, onPress, isLast, selected }: RowProps) 
       title={r.firma_adi}
       // Satır dar ekranda sondan kesilir: işaret başta durur ki görünsün
       subtitle={[
+        not ?? '',
         ...isaretAdlari(r),
-        shortTrDate(r.tarih),
-        `KDV ${formatTL(r.toplam_kdv)}`,
+        not ? `fiş ${shortTrDate(r.tarih)}` : shortTrDate(r.tarih),
+        not ? '' : `KDV ${formatTL(r.toplam_kdv)}`,
         r.muhasebe_gonderildi_at ? `Gönderim ${sentDateShort(r.muhasebe_gonderildi_at)}` : '',
         digerEtiketler(r).map((t) => `#${t}`).join(' '),
       ]

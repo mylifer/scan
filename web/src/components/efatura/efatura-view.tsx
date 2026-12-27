@@ -1,6 +1,7 @@
 "use client";
 
-import { formatTL } from "@shared/lib/format";
+import { formatTL, isoToTrDate } from "@shared/lib/format";
+import { haricKumesi } from "@shared/lib/haricFaturalar";
 import { faturaDurumu, faturaIsareti, faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { totalsByCurrency, type Kontrol } from "@shared/services/efatura/qnbEfatura";
 import {
@@ -37,6 +38,7 @@ import {
   type Yon,
 } from "@/lib/efatura";
 import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
+import { useUserExtras } from "@/lib/user-extras";
 import { cn } from "@/lib/utils";
 import { DonemOzetDialog } from "./donem-ozet-dialog";
 import { FaturaDetayDialog } from "./fatura-detay-dialog";
@@ -120,6 +122,8 @@ export function EFaturaView() {
   // Dialog durumları
   const [pdfFatura, setPdfFatura] = useState<EFatura | null>(null);
   const [detayFatura, setDetayFatura] = useState<EFatura | null>(null);
+  const { extras } = useUserExtras();
+  const haric = useMemo(() => haricKumesi(extras?.haric), [extras]);
   const [ozetOpen, setOzetOpen] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
 
@@ -304,7 +308,8 @@ export function EFaturaView() {
 
   // Toplam Tutar ve KDV hesaplamaları
   const stats = useMemo(() => {
-    const gecerli = faturalar.filter((f) => !f.iptal && !f.taslak);
+    // Olağan dışı faturalar telefondaki gibi toplamlara katılmaz (KDV sayfasından değiştirilir)
+    const gecerli = faturalar.filter((f) => !f.iptal && !f.taslak && !haric.has(f.ettn.toLowerCase()));
     const tryList = gecerli.filter((f) => f.paraBirimi === "TRY");
     const tryTotal = tryNetToplam(tryList);
 
@@ -317,15 +322,16 @@ export function EFaturaView() {
       .reduce((acc, f) => acc + (f.kdv ?? 0), 0);
     const netKdv = Math.round((digerKdv - iadelerKdv) * 100) / 100;
 
-    const currencies = totalsByCurrency(faturalar).filter((c) => c.paraBirimi !== "TRY");
+    const currencies = totalsByCurrency(gecerli).filter((c) => c.paraBirimi !== "TRY");
 
     return {
       count: faturalar.length,
       tryTotal,
       netKdv,
       currencies,
+      haric: faturalar.filter((f) => haric.has(f.ettn.toLowerCase())).length,
     };
-  }, [faturalar]);
+  }, [faturalar, haric]);
 
   // Dışa Aktarım Eylemleri
   const handleExportExcel = (subset?: EFatura[]) => {
@@ -503,7 +509,7 @@ export function EFaturaView() {
             {kontrol ? (
               <>
                 <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-                <span>QNB: {kontrol.liste} listelendi</span>
+                <span>QNB: {kontrol.liste} listelendi{stats.haric ? ` · ${stats.haric} olağan dışı toplama katılmadı` : ""}</span>
               </>
             ) : (
               <>
@@ -555,7 +561,7 @@ export function EFaturaView() {
             </Chip>
           </div>
           <div className="text-xs font-medium text-muted">
-            {yon === "gelen" ? "Düşülebilir Toplam KDV" : "Tahakkuk Eden KDV"}
+            {yon === "gelen" ? "Faturalardaki KDV" : "Tahakkuk Eden KDV"}
           </div>
           <div className="text-2xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400 tabular-nums mt-0.5">
             {loading ? <Skeleton className="h-7 w-28 my-0.5" /> : `${formatTL(stats.netKdv)}`}
@@ -875,7 +881,7 @@ export function EFaturaView() {
                           </Checkbox.Content>
                         </Checkbox>
                       </Table.Cell>
-                      <Table.Cell className="tabular-nums text-xs whitespace-nowrap">{f.tarih}</Table.Cell>
+                      <Table.Cell className="tabular-nums text-xs whitespace-nowrap">{isoToTrDate(f.tarih)}</Table.Cell>
                       <Table.Cell className="tabular-nums text-xs font-medium">
                         {f.belgeNo || "—"}
                       </Table.Cell>

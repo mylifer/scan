@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { formatTL } from '../lib/format';
 import { groupByMonth, type SortKey } from '../lib/sort';
 import type { ReceiptRecord } from '../types/receipt';
-import { ReceiptRow } from './dashboard/ReceiptRow';
+import { ReceiptRow, SwipeToDelete } from './dashboard/ReceiptRow';
 import { ListRow, ListSection } from './ui/List';
 
 const PAGE = 50;
@@ -16,6 +16,8 @@ interface Props {
   /** Düz listede bölüm başlığı (tarihe göre sıralıyken aylara bölünür) */
   header?: string;
   headerAction?: { label: string; onPress: () => void; accessibilityLabel?: string };
+  /** Verilirse satır sola kaydırılınca silme düğmesi çıkar */
+  onDelete?: (r: ReceiptRecord) => void;
   /** Seçim modu: dokununca fiş açılmaz, seçilir */
   selection?: { selected: ReadonlySet<string>; toggle: (id: string) => void };
 }
@@ -24,7 +26,7 @@ interface Props {
  * Fiş listesi: tarihe göre sıralıyken aylara ayrılır (ay başlığında fiş sayısı ve toplam),
  * tutara göre sıralıyken düz liste. 50'şer gösterilir. Fişe dokununca detay açılır.
  */
-export function ReceiptList({ receipts, sort, header, headerAction, selection }: Props) {
+export function ReceiptList({ receipts, sort, header, headerAction, selection, onDelete }: Props) {
   // Arama/sıralama değişince baştan gösterilmesi için çağıran `key` verir; veri yenilenince (ekrana dönüş)
   // açılmış "daha göster" sayfaları korunur
   const [visible, setVisible] = useState(PAGE);
@@ -33,6 +35,10 @@ export function ReceiptList({ receipts, sort, header, headerAction, selection }:
   const row = (r: ReceiptRecord) =>
     selection ? (
       <ReceiptRow key={r.id} receipt={r} selected={selection.selected.has(r.id)} onPress={() => selection.toggle(r.id)} />
+    ) : onDelete ? (
+      <SwipeToDelete key={r.id} onDelete={() => onDelete(r)}>
+        <ReceiptRow receipt={r} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: r.id } })} />
+      </SwipeToDelete>
     ) : (
       <ReceiptRow key={r.id} receipt={r} onPress={() => router.push({ pathname: '/receipt/[id]', params: { id: r.id } })} />
     );

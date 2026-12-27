@@ -102,7 +102,7 @@ export function devredenEtiketi(ay: string, hedefAy?: string): string {
 }
 
 /** Fiş ile gelen e-Fatura aynı alışveriş mi: aynı gün, tutar ±5 kuruş, iki tarafta da VKN varsa aynı VKN */
-function ayniAlisveris(fis: ReceiptRecord, f: EFatura): boolean {
+export function ayniAlisveris(fis: ReceiptRecord, f: EFatura): boolean {
   if (fis.tarih !== f.tarih) return false;
   if (Math.abs(fis.toplam_tutar - f.tutar) > 0.05) return false;
   const v1 = (fis.vkn ?? '').trim();
@@ -228,7 +228,29 @@ export function devredenFisAylari(
  * kendi aylarında sayıldığı için burada toplanmaz; yalnızca o aydan devreden fişin aynı alışveriş olup olmadığına
  * bakmak için kullanılır. Verilmezse geç gönderilen bir fişin KDV'si e-Faturasıyla birlikte iki kez indirilir.
  */
-export function kdvAyHesapla(
+export function kdvAyHesapla(...girdi: Parameters<typeof kdvAyAyrintisi>): KdvAy {
+  return kdvAyAyrintisi(...girdi).ozet;
+}
+
+/** KDV ekranındaki her tutarın arkasındaki fiş ve faturalar (tutara dokununca listelenir) */
+export interface KdvListeleri {
+  /** Kestiğim satış faturaları */
+  satis: EFatura[];
+  /** Kestiğim iade faturaları */
+  iade: EFatura[];
+  gelen: EFatura[];
+  /** Hesaba katılan fişler, fişin tarihinin ayına (YYYY-MM) göre */
+  fisler: Record<string, ReceiptRecord[]>;
+  /** Gelen bir e-Faturayla aynı alışveriş olduğu için sayılmayan fişler */
+  eslesen: ReceiptRecord[];
+  suresiGecen: ReceiptRecord[];
+  kdvDisi: ReceiptRecord[];
+  /** Toplamdan hariç tutulan olağan dışı faturalar */
+  haric: EFatura[];
+}
+
+/** kdvAyHesapla ile aynı hesap; ayrıca tutarları oluşturan listeleri de verir */
+export function kdvAyAyrintisi(
   gelen: EFatura[],
   giden: EFatura[],
   fisler: ReceiptRecord[],
@@ -236,7 +258,7 @@ export function kdvAyHesapla(
   hedefAy?: string,
   simdikiAy?: string,
   oncekiGelen: EFatura[] = []
-): KdvAy {
+): { ozet: KdvAy; listeler: KdvListeleri } {
   const gecerli = (f: EFatura) => !f.iptal && !f.taslak && f.paraBirimi === 'TRY' && !haric.has(f.ettn.toLowerCase());
 
   const satis = giden.filter((f) => gecerli(f) && f.tip !== 'IADE');
@@ -261,6 +283,16 @@ export function kdvAyHesapla(
     adaylar.push(f);
   }
   const kullanildi = new Set<EFatura>();
+  const listeler: KdvListeleri = {
+    satis,
+    iade: iadeler,
+    gelen: gelenGecerli,
+    fisler: {},
+    eslesen: [],
+    suresiGecen: [],
+    kdvDisi: [],
+    haric: [...gelen, ...giden].filter((f) => !f.iptal && !f.taslak && haric.has(f.ettn.toLowerCase())),
+  };
   let eslesen = 0;
   let buAyKdv = 0;
   const suresiGecen = { kdv: 0, adet: 0 };
@@ -274,12 +306,14 @@ export function kdvAyHesapla(
     if (ay && kdvSuresiGecti(fis.tarih, ay)) {
       suresiGecen.kdv = r2(suresiGecen.kdv + (fis.toplam_kdv ?? 0));
       suresiGecen.adet += 1;
+      listeler.suresiGecen.push(fis);
       continue;
     }
     const es = adaylar.find((f) => !kullanildi.has(f) && ayniAlisveris(fis, f));
     if (es) {
       kullanildi.add(es);
       eslesen += 1;
+      listeler.eslesen.push(fis);
       continue;
     }
     const fisAy = (fis.tarih || '').slice(0, 7);
@@ -288,12 +322,14 @@ export function kdvAyHesapla(
     if (isaretli(fis, KDV_DISI)) {
       kdvDisi.kdv = r2(kdvDisi.kdv + kdv);
       kdvDisi.adet += 1;
+      listeler.kdvDisi.push(fis);
       continue;
     }
     if (isaretli(fis, FAALIYET_DISI)) {
       faaliyetDisi.kdv = r2(faaliyetDisi.kdv + kdv);
       faaliyetDisi.adet += 1;
     } else if (kismenFaaliyetDisi(fis)) faaliyetKismen += 1;
+    (listeler.fisler[fisAy] ??= []).push(fis);
     if (ay && fisAy && fisAy < ay) {
       const prev = devredenMap.get(fisAy) || { kdv: 0, adet: 0 };
       devredenMap.set(fisAy, { kdv: r2(prev.kdv + kdv), adet: prev.adet + 1 });
@@ -329,7 +365,7 @@ export function kdvAyHesapla(
   const iadeKdv = r2(iadeler.reduce((t, f) => t + (f.kdv ?? 0), 0));
   const beyan = r2(faturada - tevkifat);
   const dusulebilir = r2(gelenKdv + fisKdv - iadeKdv);
-  return {
+  const ozet: KdvAy = {
     kestigim: { faturada, tevkifat, beyan, adet: satis.length },
     iade: { kdv: iadeKdv, adet: iadeler.length },
     gelenEfatura: { kdv: gelenKdv, adet: gelenGecerli.length, eksik: gelenGecerli.filter((f) => typeof f.kdv !== 'number').length },
@@ -354,4 +390,5 @@ export function kdvAyHesapla(
     dusulebilir,
     sonuc: r2(beyan - dusulebilir),
   };
+  return { ozet, listeler };
 }

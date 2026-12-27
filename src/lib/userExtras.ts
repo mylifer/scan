@@ -3,8 +3,9 @@ import { MAX_FAALIYET, temizFaaliyet } from '../../supabase/functions/_shared/fa
 export { MAX_FAALIYET };
 
 /**
- * Kullanıcıya özel küçük kayıtlar (user_extras, 010 ve 011 kurulumları); mobil ve web ortak kullanır:
- * son KDV beyannamesinden devreden tutar, son indirilen yedeğin tarihi ve kullanıcının faaliyeti.
+ * Kullanıcıya özel küçük kayıtlar (user_extras, 010–012 kurulumları); mobil ve web ortak kullanır:
+ * son KDV beyannamesinden devreden tutar, son indirilen yedeğin tarihi, kullanıcının faaliyeti ve
+ * toplamlardan hariç tutulan olağan dışı faturalar.
  */
 
 type Sonuc<T> = PromiseLike<{ data: T; error: { code?: string; message: string } | null }>;
@@ -36,18 +37,31 @@ export interface UserExtras {
   sonYedekAt: string | null;
   /** Vergi levhasındaki faaliyet (kullanıcı yazar). null: yazılmamış; undefined: kurulum (011) yapılmamış */
   faaliyet?: string | null;
+  /**
+   * Toplamlardan hariç tutulan olağan dışı faturalar (bkz. lib/haricFaturalar). null: henüz kaydedilmemiş;
+   * undefined: kurulum (012) yapılmamış
+   */
+  haric?: HaricKaydi | null;
+}
+
+/** ettnler: hariç tutulanlar (küçük harf); dahil: kullanıcı olağan dışı faturaları yine de saymak istedi */
+export interface HaricKaydi {
+  ettnler: string[];
+  dahil: boolean;
 }
 
 const SUTUNLAR = 'kdv_devreden_ay,kdv_devreden_tutar,son_yedek_at';
+/** Yeni kurulumdan eskiye: sütun yoksa bir öncekiyle okunur */
+const SUTUN_KADEMELERI = [`${SUTUNLAR},faaliyet,haric_faturalar,olagandisi_dahil`, `${SUTUNLAR},faaliyet`, SUTUNLAR];
 
 /** Kayıtları okur; kurulum (010) yapılmadıysa null. Ağ/sunucu hatasında hata fırlatır. */
 export async function extrasOku(client: ExtrasIstemcisi, userId: string): Promise<UserExtras | null> {
   const oku = (sutunlar: string) => sorgu(client).from(TABLE).select(sutunlar).eq('user_id', userId).maybeSingle();
-  let faaliyetVar = true;
-  let { data, error } = await oku(`${SUTUNLAR},faaliyet`);
-  if (error && sutunYok(error.code)) {
-    faaliyetVar = false;
-    ({ data, error } = await oku(SUTUNLAR));
+  let kademe = 0;
+  let { data, error } = await oku(SUTUN_KADEMELERI[0]!);
+  while (error && sutunYok(error.code) && kademe < SUTUN_KADEMELERI.length - 1) {
+    kademe += 1;
+    ({ data, error } = await oku(SUTUN_KADEMELERI[kademe]!));
   }
   if (error) {
     if (tabloYok(error.code)) return null;
@@ -58,8 +72,13 @@ export async function extrasOku(client: ExtrasIstemcisi, userId: string): Promis
   return {
     devreden: typeof ay === 'string' && ay && tutar !== null && tutar !== undefined && Number.isFinite(Number(tutar)) ? { ay, tutar: Number(tutar) } : null,
     sonYedekAt: typeof data?.son_yedek_at === 'string' ? data.son_yedek_at : null,
-    ...(faaliyetVar ? { faaliyet: temizFaaliyet(data?.faaliyet) } : {}),
+    ...(kademe <= 1 ? { faaliyet: temizFaaliyet(data?.faaliyet) } : {}),
+    ...(kademe === 0 ? { haric: haricKaydi(data?.haric_faturalar, data?.olagandisi_dahil) } : {}),
   };
+}
+
+function haricKaydi(ettnler: unknown, dahil: unknown): HaricKaydi | null {
+  return Array.isArray(ettnler) ? { ettnler: ettnler.map((e) => String(e).toLowerCase()), dahil: dahil === true } : null;
 }
 
 async function yaz(client: ExtrasIstemcisi, userId: string, alanlar: Record<string, unknown>): Promise<void> {
@@ -81,6 +100,11 @@ export function devredenYaz(client: ExtrasIstemcisi, userId: string, kayit: Devr
 /** Faaliyeti yazar (boş: kaldırır, otomatik kontrol durur) */
 export function faaliyetYaz(client: ExtrasIstemcisi, userId: string, faaliyet: string | null): Promise<void> {
   return yaz(client, userId, { faaliyet: temizFaaliyet(faaliyet) });
+}
+
+/** Hariç tutulan olağan dışı faturaları yazar (telefon ve web aynı KDV'yi göstersin) */
+export function haricYaz(client: ExtrasIstemcisi, userId: string, kayit: HaricKaydi): Promise<void> {
+  return yaz(client, userId, { haric_faturalar: kayit.ettnler.map((e) => e.toLowerCase()), olagandisi_dahil: kayit.dahil });
 }
 
 /** Fiş okunurken faaliyet en çok bu kadar beklenir; gelmezse fiş kontrolsüz okunur */

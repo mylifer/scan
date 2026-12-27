@@ -21,6 +21,8 @@ export interface InsightInput {
   previous: { kategori: Kategori; toplam: number }[] | null;
   /** Görüntülenen ay bu aysa, bugünün günü ve aydaki gün sayısı (tahmin için) */
   current: { day: number; daysInMonth: number } | null;
+  /** Kayıtlar yalnızca fiş mi, yoksa e-Faturalar da var mı (cümlelerde "fiş" / "gider") */
+  birim?: 'fiş' | 'gider';
 }
 
 /** Kategori değişimi bu eşiklerin ikisini de aşarsa söylenir (küçük oynamalar gürültü) */
@@ -31,7 +33,7 @@ const pct = (n: number) => `%${Math.round(n).toLocaleString('tr-TR')}`;
 const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const day = (iso: string) => `${Number(iso.slice(8, 10))} ${AYLAR[Number(iso.slice(5, 7)) - 1]}`;
 
-export function monthlyInsights({ fisler, toplamGider, toplamKdv, previous, current }: InsightInput): Insight[] {
+export function monthlyInsights({ fisler, toplamGider, toplamKdv, previous, current, birim = 'fiş' }: InsightInput): Insight[] {
   const out: Insight[] = [];
   if (fisler.length === 0 || toplamGider <= 0) return out;
 
@@ -85,7 +87,7 @@ export function monthlyInsights({ fisler, toplamGider, toplamKdv, previous, curr
     if (top && firms.size > 1) {
       out.push({
         kind: 'top-firm',
-        text: `En çok harcama: ${top.name} — ${top.count} fiş, ${formatTL(round2(top.total))} · giderlerin ${pct((top.total / toplamGider) * 100)} kadarı.`,
+        text: `En çok harcama: ${top.name} — ${top.count} ${birim}, ${formatTL(round2(top.total))} · giderlerin ${pct((top.total / toplamGider) * 100)} kadarı.`,
       });
     }
   }
@@ -93,12 +95,12 @@ export function monthlyInsights({ fisler, toplamGider, toplamKdv, previous, curr
   // 3. En büyük fiş
   const largest = [...fisler].sort((a, b) => b.toplam_tutar - a.toplam_tutar)[0]!;
   if (fisler.length >= 3) {
-    out.push({ kind: 'largest', text: `En büyük fiş: ${largest.firma_adi.trim()}, ${formatTL(largest.toplam_tutar)} (${day(largest.tarih)}).` });
+    out.push({ kind: 'largest', text: `En büyük ${birim}: ${largest.firma_adi.trim()}, ${formatTL(largest.toplam_tutar)} (${day(largest.tarih)}).` });
   }
 
   // 4. İndirilecek KDV
   if (toplamKdv > 0) {
-    out.push({ kind: 'kdv', text: `Fişlerdeki KDV toplamı ${formatTL(toplamKdv)} · giderlere oranı ${pct((toplamKdv / toplamGider) * 100)}.` });
+    out.push({ kind: 'kdv', text: `${birim === 'fiş' ? 'Fişlerdeki' : 'Giderlerdeki'} KDV toplamı ${formatTL(toplamKdv)} · giderlere oranı ${pct((toplamKdv / toplamGider) * 100)}.` });
   }
 
   // 5. Bu ay için gidişat (ayın ilk haftası geçtiyse; erken tahmin yanıltıcı)

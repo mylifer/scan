@@ -14,10 +14,12 @@ import { VisionServiceError } from './VisionService';
  */
 export function parseReceiptJson(raw: string, categories: readonly Kategori[] = allCategories()): ReceiptData {
   const obj = extractJsonObject(raw);
+  const okunanTarih = typeof obj.tarih === 'string' ? normalizeTrDate(obj.tarih) : null;
 
   const data: ReceiptData = {
     firmaAdi: typeof obj.firmaAdi === 'string' ? obj.firmaAdi.trim() : '',
-    tarih: (typeof obj.tarih === 'string' && normalizeTrDate(obj.tarih)) || todayTr(),
+    // Okunamayan tarihin yerine bugün yazılır ama alan işaretlenir: toplu onay bu fişi kontrol edilmeden kaydetmez
+    tarih: okunanTarih || todayTr(),
     toplamTutar: parseAmount(obj.toplamTutar),
     kdvYuzde1: parseAmount(obj.kdvYuzde1),
     kdvYuzde10: parseAmount(obj.kdvYuzde10),
@@ -29,7 +31,7 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   // VKN 10, TCKN 11 hane: başka uzunluktaki (yanlış okunmuş) değerler yazılmaz
   const vkn = cleanTaxId(obj.vkn);
   if (vkn.length === 10 || vkn.length === 11) data.vkn = vkn;
-  const uncertain = uncertainFields(obj.eminOlunmayanlar);
+  const uncertain = uncertainFields(obj.eminOlunmayanlar, okunanTarih ? [] : ['tarih']);
   if (uncertain.length) data.eminOlunmayanlar = uncertain;
   // Kalem alanı hiç yoksa (eski istem / başka sağlayıcı) okunmadı sayılır; geriye dönük okumaya kalır
   if (Array.isArray(obj.kalemler)) data.kalemler = kalemleriAyikla(obj.kalemler);
@@ -39,10 +41,10 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   return data;
 }
 
-/** Bilinen alan adlarını süzer (tekrarsız, form sırasıyla) */
-function uncertainFields(value: unknown): ReceiptField[] {
-  if (!Array.isArray(value)) return [];
-  const names = new Set(value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()));
+/** Bilinen alan adlarını süzer (tekrarsız, form sırasıyla); `ek`: modelin bildirmediği ama okunamayan alanlar */
+function uncertainFields(value: unknown, ek: ReceiptField[]): ReceiptField[] {
+  const names = new Set<string>(ek);
+  if (Array.isArray(value)) for (const v of value) if (typeof v === 'string') names.add(v.trim());
   return RECEIPT_FIELDS.filter((f) => names.has(f));
 }
 
