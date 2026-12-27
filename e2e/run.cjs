@@ -166,8 +166,13 @@ test('muhasebeciye gönder: seçilenler, e-Faturalar ve KDV özeti tek pakette; 
   await page.waitForTimeout(500);
   assert.ok(backend.db.receipts.every((r) => !r.muhasebe_gonderildi_at), 'onaysız işaretlenmemeli');
   d = await hazirla();
-  await page.getByText('Evet, 3 Fişi İşaretle').click();
+  // seçilen gün kaydedilir (en yeni fişin gününden önce olamaz)
+  const gun = [isoDate(-1, 28), ...backend.db.receipts.map((r) => r.tarih)].sort().pop();
+  await page.getByText('Başka Bir Gün Gönderdim…').click();
+  await page.getByLabel('Gönderim günü').fill(gun.split('-').reverse().join('.'));
+  await page.getByText('Bu Günle İşaretle', { exact: true }).click();
   await page.waitForTimeout(1500);
+  assert.ok(backend.db.receipts.filter((r) => r.muhasebe_gonderildi_at).every((r) => r.muhasebe_gonderildi_at.slice(0, 10) === gun), 'seçilen gün kaydedilmeli');
   assert.deepEqual(backend.db.receipts.filter((r) => !r.muhasebe_gonderildi_at).map((r) => r.id), ['d'], 'yalnızca seçilenler işaretlenmeli');
   assert.deepEqual(errors, []);
   await close();
@@ -756,6 +761,16 @@ test('muhasebeciye gönderildi: toplu ve tek tek işaretlenir, dışa aktarımda
   await page.getByLabel('Muhasebeciye gönderildi', { exact: true }).click();
   await page.waitForTimeout(1200);
   assert.equal(backend.db.receipts.find((r) => r.firma_adi === 'MİGROS TİCARET A.Ş.').muhasebe_gonderildi_at, null, 'işaret kaldırılmalı');
+  // Geç işaretlenen fiş: gerçek gönderim günü seçilir; ileri gün kabul edilmez
+  await page.getByText('Başka Bir Gün Gönderildi', { exact: true }).click();
+  const gunAlani = page.getByLabel('Gönderim günü');
+  await gunAlani.fill('01.01.2099');
+  assert.ok((await page.getByText(/ileri bir tarih olamaz/).count()) >= 1);
+  const migros = backend.db.receipts.find((r) => r.firma_adi === 'MİGROS TİCARET A.Ş.');
+  await gunAlani.fill(migros.tarih.split('-').reverse().join('.'));
+  await page.getByText('Bu Günle İşaretle', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  assert.equal(migros.muhasebe_gonderildi_at.slice(0, 10), migros.tarih);
   assert.deepEqual(errors, []);
   await close();
 });

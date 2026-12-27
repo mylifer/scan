@@ -19,6 +19,7 @@ import { formatTL, isoToTrDate } from '../lib/format';
 import { bekleyenler, donemAciklamasi, gonderimDonemi, gonderimOzeti, paketAdi } from '../lib/gonderim';
 import { haptics } from '../lib/haptics';
 import { kdvAyHesapla } from '../lib/kdvAy';
+import { showSentDatePicker } from '../lib/sentDatePicker';
 import { summarizeReceipts } from '../lib/summary';
 import { todayIso } from '../lib/taxCalendar';
 import { useTheme } from '../lib/theme';
@@ -111,10 +112,10 @@ export default function GonderScreen() {
       if (failed) showToast(`${failed} fotoğraf indirilemedi; paket onlarsız oluşturuldu`, 'error', 4000);
       else if (eksik) showToast('e-Faturaların bir kısmı alınamadı; paket onlarsız oluşturuldu', 'error', 4000);
       if (!ids.length) return;
-      const isaretle = async () => {
+      const isaretle = async (at?: string) => {
         setDurum('İşaretleniyor…');
         try {
-          showToast(`${await markReceiptsSent(ids, true)} fiş gönderildi olarak işaretlendi`, 'info');
+          showToast(`${await markReceiptsSent(ids, true, at)} fiş gönderildi olarak işaretlendi`, 'info');
           await refresh();
           if (router.canGoBack()) router.back();
         } catch (e) {
@@ -126,7 +127,10 @@ export default function GonderScreen() {
       showActionSheet({
         title: 'Muhasebecinize gönderdiniz mi?',
         message: `${Platform.OS === 'web' ? 'Paket indirildi. ' : ''}Gönderdiyseniz ${ids.length} fiş "gönderildi" olarak işaretlenir ve bir daha önünüze gelmez.`,
-        options: [{ label: `Evet, ${ids.length} Fişi İşaretle`, onPress: () => void isaretle() }],
+        options: [
+          { label: `Evet, ${ids.length} Fişi İşaretle`, onPress: () => void isaretle() },
+          { label: 'Başka Bir Gün Gönderdim…', onPress: () => showSentDatePicker({ title: `${ids.length} fiş`, fisler: secili, onSelect: (at) => void isaretle(at) }) },
+        ],
         cancelLabel: 'Henüz Göndermedim',
       });
     } catch (e) {

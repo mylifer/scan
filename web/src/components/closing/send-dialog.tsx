@@ -12,6 +12,7 @@ import type { PaketEki } from "@shared/services/export/accountingPackage";
 import { buildKdvOzeti } from "@shared/services/export/kdvOzeti";
 import { Package, Send } from "lucide-react";
 import { useMemo, useState } from "react";
+import { SentDateDialog } from "@/components/closing/sent-date-dialog";
 import { useFisler } from "@/hooks/use-giderler";
 import { ayKdvSonucu, kdvDonemiYukle } from "@/lib/kdv-donemi";
 import { exportPackage } from "@/lib/receiptExport";
@@ -35,6 +36,7 @@ export function SendDialog({ onClose, onSent }: { onClose: () => void; onSent?: 
   const [durum, setDurum] = useState<string | null>(null);
   /** Paketi inen fişler: işaretleme sorusu */
   const [inen, setInen] = useState<string[] | null>(null);
+  const [gunSec, setGunSec] = useState(false);
   const secili = useMemo(() => bekleyen.filter((r) => !haricFisler.has(r.id)), [bekleyen, haricFisler]);
   const o = gonderimOzeti(secili);
 
@@ -88,16 +90,29 @@ export function SendDialog({ onClose, onSent }: { onClose: () => void; onSent?: 
     }
   }
 
-  async function isaretle() {
+  async function isaretle(gun?: string) {
     setDurum("İşaretleniyor…");
     try {
-      toast.success(`${await markReceiptsSent(inen!, true)} fiş gönderildi olarak işaretlendi`);
+      toast.success(`${await markReceiptsSent(inen!, true, gun)} fiş gönderildi olarak işaretlendi`);
       onSent?.();
       onClose();
     } catch (e) {
       toast.danger(e instanceof Error ? e.message : "İşaretlenemedi.");
       setDurum(null);
     }
+  }
+
+  if (inen && gunSec) {
+    return (
+      <SentDateDialog
+        fisler={bekleyen.filter((r) => inen.includes(r.id))}
+        onClose={() => setGunSec(false)}
+        onSelect={(at) => {
+          setGunSec(false);
+          void isaretle(at);
+        }}
+      />
+    );
   }
 
   return (
@@ -118,6 +133,9 @@ export function SendDialog({ onClose, onSent }: { onClose: () => void; onSent?: 
               <Modal.Footer>
                 <Button variant="tertiary" isDisabled={!!durum} onPress={onClose}>
                   Henüz Göndermedim
+                </Button>
+                <Button variant="secondary" isDisabled={!!durum} onPress={() => setGunSec(true)}>
+                  Başka Bir Gün Gönderdim…
                 </Button>
                 <Button isDisabled={!!durum} onPress={() => void isaretle()}>
                   <Send className="size-4" /> {durum ?? `Evet, ${inen.length} Fişi İşaretle`}

@@ -88,6 +88,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.60.0 · Web 1.9.0:** Fiş işaretleri (`src/lib/fisIsareti.ts`): "Faaliyet dışı" yalnız hatırlatma, "KDV'ye dahil değil" KDV hesabı dışında. Ayrı sütun yok; `etiketler` içindeki iki özel etiket (yedek, çöp kutusu ve arama kendiliğinden çalışır). Mobil testler parçalı çalışabilir: `E2E_PARCA=1/4 node e2e/run.cjs`.
 - **1.61.0 · Web 1.10.0:** Otomatik faaliyet kontrolü (011): kullanıcı faaliyetini Ayarlar'a yazar; okunan fişler, fiş kalemleri ve gelen e-Faturalar kendiliğinden "faaliyet dışı" / "kısmen faaliyet dışı" işaretlenir (ayrıntı: bölüm C, Fiş kalemleri).
 - **1.63.0 · Web 1.12.0:** Ortak giderler (fiş + gelen e-Fatura), tahmini kâr, ay kapanışı, muhasebeciye tek akışta gönderme, kısa ana sayfa + Raporlar (mobil), çoklu fiş yükleme ve ⌘K arama (web), ürünlerde arama, sunucuda planlı tarama ve bildirim (012). Kurallar: bölüm C.6–C.8.
+- **1.64.0 · Web 1.13.0:** Gönderim günü seçilebilir ve sonradan düzeltilebilir (`gonderimAni`, `gonderimGunuHatasi` · `src/lib/gonderim.ts`; `SentDateHost` mobil, `SentDateDialog` web). KDV dönemi seçilen güne göre belirlenir.
 
 ---
 

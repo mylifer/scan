@@ -227,12 +227,13 @@ export async function applyLearnedCategory(data: ReceiptData): Promise<ReceiptDa
 }
 
 /** Muhasebeciye gönderildi işareti (`sent` false: kaldırır). @returns değişen fiş sayısı */
-export async function markReceiptsSent(ids: string[], sent: boolean): Promise<number> {
-  const at = sent ? new Date().toISOString() : null;
+export async function markReceiptsSent(ids: string[], sent: boolean, gun?: string): Promise<number> {
+  const at = sent ? (gun ?? new Date().toISOString()) : null;
   let changed = 0;
   for (const part of chunks(ids)) {
     let query = supabase.from(TABLE).update({ muhasebe_gonderildi_at: at }).in("id", part);
-    query = sent ? query.is("muhasebe_gonderildi_at", null) : query.not("muhasebe_gonderildi_at", "is", null);
+    // Gün elle seçildiyse önceden işaretli fişlerin günü de düzeltilir
+    if (!gun || !sent) query = sent ? query.is("muhasebe_gonderildi_at", null) : query.not("muhasebe_gonderildi_at", "is", null);
     const { data, error } = await query.select("id");
     if (error) throw new Error(`İşaretlenemedi: ${error.message}`);
     changed += data?.length ?? 0;

@@ -294,9 +294,29 @@ test('muhasebeciye gönder: ay kapanışından tek pakette iner, işaretleme anc
   assert.ok(adlar.some((x) => /^Fisler_.*\.xlsx$/.test(x)), adlar.join());
   for (const x of [`e-Faturalar_Gelen_${donem}.xlsx`, `e-Faturalar_Giden_${donem}.xlsx`, `KDV_Ozeti_${donem}.xlsx`]) assert.ok(adlar.includes(x), adlar.join());
   assert.ok(backend.db.receipts.every((r) => !r.muhasebe_gonderildi_at), 'onaysız işaretlenmemeli');
+  // Gün penceresinden vazgeçince soruya dönülür
+  await page.getByRole('button', { name: 'Başka Bir Gün Gönderdim…' }).click();
+  await page.getByRole('dialog').getByText('Gönderim Günü', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Vazgeç' }).click();
   await page.getByRole('button', { name: 'Evet, 1 Fişi İşaretle' }).click();
   await gorunur(page, '1 fiş gönderildi olarak işaretlendi');
   assert.equal(backend.db.receipts.filter((r) => r.muhasebe_gonderildi_at).length, 1);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('gönderim günü: geç işaretlenen fişe gerçek gün verilir', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [receipt('g', 'ESKİ FİRMA', isoDate(-2, 3), 100)], extras: [] });
+  await page.getByRole('checkbox', { name: 'ESKİ FİRMA seç' }).click({ force: true });
+  await page.getByRole('button', { name: 'Gönderildi', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Gönderim gününü seç' }).click();
+  const pencere = page.getByRole('dialog');
+  await pencere.getByText(/dönemine yazılır/).waitFor();
+  await pencere.locator('[slot="previous"]').click();
+  await pencere.getByRole('gridcell').getByText('15', { exact: true }).click();
+  await pencere.getByRole('button', { name: 'Bu Günle İşaretle' }).click();
+  await gorunur(page, '1 fiş gönderildi olarak işaretlendi');
+  assert.equal(backend.db.receipts[0].muhasebe_gonderildi_at.slice(0, 10), isoDate(-1, 15));
   assert.deepEqual(errors, []);
   await close();
 });

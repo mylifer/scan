@@ -36,6 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Label, SearchField, type Selection, Skeleton, Table, Tabs, toast, ProgressBar, Tag, TagGroup } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { SendDialog } from "@/components/closing/send-dialog";
+import { SentDateDialog } from "@/components/closing/sent-date-dialog";
 import { KategoriMenusu } from "@/components/expenses/kategori-sec";
 import { useKalemArama } from "@/hooks/use-kalem-arama";
 import { deleteReceipt, isaretleReceipts, listReceipts, loadCustomCategories, markReceiptsSent, updateReceiptsCategory } from "@/lib/receipts";
@@ -68,6 +69,7 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
   const [catFilter, setCatFilter] = useState<Set<string>>(() => new Set(suzgec.kategori ? [suzgec.kategori] : []));
   const [sentFilter, setSentFilter] = useState<SentFilter>(suzgec.gonderim === "unsent" ? "unsent" : "all");
   const [gonder, setGonder] = useState(false);
+  const [gunSec, setGunSec] = useState(false);
   /** Fişlerin içindeki ürünlerde bulunanlar ("toner") */
   const kalemler = useKalemArama(query);
   const [isaretFiltresi, setIsaretFiltresi] = useState<IsaretFiltresi>("all");
@@ -194,9 +196,9 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
       }
     });
 
-  const onMarkSent = (sent: boolean) =>
+  const onMarkSent = (sent: boolean, gun?: string) =>
     run("sent", async () => {
-      const n = await markReceiptsSent(selectedRows.map((r) => r.id), sent);
+      const n = await markReceiptsSent(selectedRows.map((r) => r.id), sent, gun);
       toast.success(sent ? `${n} fiş gönderildi olarak işaretlendi` : `${n} fişin işareti kaldırıldı`);
       resetView();
       setReloadTick((t) => t + 1);
@@ -745,9 +747,12 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
                 <Send className="size-3.5" /> Gönderildi
               </Button>
               <Dropdown.Popover placement="bottom end" className="w-72">
-                <Dropdown.Menu aria-label="Muhasebe gönderimi" onAction={(k) => void onMarkSent(k === "koy")}>
-                  <Dropdown.Item id="koy" textValue="Muhasebeciye gönderildi olarak işaretle">
-                    <Label className="text-xs">Muhasebeciye gönderildi olarak işaretle</Label>
+                <Dropdown.Menu aria-label="Muhasebe gönderimi" onAction={(k) => (k === "gun" ? setGunSec(true) : void onMarkSent(k === "koy"))}>
+                  <Dropdown.Item id="koy" textValue="Muhasebeciye bugün gönderildi">
+                    <Label className="text-xs">Muhasebeciye bugün gönderildi</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="gun" textValue="Gönderim gününü seç">
+                    <Label className="text-xs">Gönderim gününü seç…</Label>
                   </Dropdown.Item>
                   <Dropdown.Item id="kaldir" textValue="Gönderildi işaretini kaldır">
                     <Label className="text-xs">Gönderildi işaretini kaldır</Label>
@@ -985,6 +990,16 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
         </div>
       )}
 
+      {gunSec ? (
+        <SentDateDialog
+          fisler={selectedRows}
+          onClose={() => setGunSec(false)}
+          onSelect={(at) => {
+            setGunSec(false);
+            void onMarkSent(true, at);
+          }}
+        />
+      ) : null}
       {gonder ? <SendDialog onClose={() => setGonder(false)} onSent={() => setReloadTick((t) => t + 1)} /> : null}
 
       {/* Silme Onay Modalı */}

@@ -3,8 +3,8 @@ import { describe, it } from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { aylariGetir } from '../lib/gelenAylar';
-import { bekleyenler, gonderimDonemi, gonderimOzeti } from '../lib/gonderim';
-import { kdvAyHesapla } from '../lib/kdvAy';
+import { bekleyenler, gonderimAni, gonderimDonemi, gonderimGunu, gonderimGunuBilgisi, gonderimGunuHatasi, gonderimOzeti } from '../lib/gonderim';
+import { fisKdvAyi, kdvAyHesapla } from '../lib/kdvAy';
 import { donemKodu, donemOku } from '../lib/period';
 import { sortReceipts } from '../lib/sort';
 import { summarizeReceipts } from '../lib/summary';
@@ -16,6 +16,30 @@ import type { ReceiptRecord } from '../types/receipt';
 const fis = (id: string, o: Partial<ReceiptRecord> = {}): ReceiptRecord => ({
   id, created_at: '2026-12-01T10:00:00Z', firma_adi: 'KIRTASİYE A.Ş.', tarih: '2026-11-10', toplam_tutar: 120, kdv_yuzde1: 0, kdv_yuzde10: 0, kdv_yuzde20: 20,
   toplam_kdv: 20, kategori: 'diğer', image_path: null, fis_no: null, vkn: null, notlar: null, etiketler: [], muhasebe_gonderildi_at: null, ...o,
+});
+
+describe('gönderim günü', () => {
+  const now = new Date(2027, 0, 2, 9);
+  it('geç işaretlenen fiş gerçek gönderim ayına göre KDV dönemine girer', () => {
+    const at = gonderimAni('2026-12-30', now);
+    assert.equal(at, '2026-12-30T09:00:00.000Z');
+    assert.equal(fisKdvAyi(fis('a', { muhasebe_gonderildi_at: at }), '2027-01'), '2026-11');
+    assert.equal(fisKdvAyi(fis('a', { muhasebe_gonderildi_at: gonderimAni('2027-01-02', now) }), '2027-01'), '2026-12');
+    assert.equal(gonderimAni('2027-01-02', now), now.toISOString());
+  });
+  it('ileri gün, fişten önceki gün ve boş tarih kabul edilmez', () => {
+    const l = [fis('a'), fis('b', { tarih: '2026-12-29' })];
+    assert.equal(gonderimGunuHatasi('2026-12-30', l, '2027-01-02'), null);
+    assert.match(gonderimGunuHatasi('2027-01-03', l, '2027-01-02')!, /ileri/);
+    assert.match(gonderimGunuHatasi('2026-12-28', l, '2027-01-02')!, /^1 fişin tarihi bu günden sonra \(en yenisi 29\.12\.2026\)/);
+    assert.match(gonderimGunuHatasi(null, l, '2027-01-02')!, /GG\.AA\.YYYY/);
+  });
+  it('seçici kayıtlı günle açılır, etkisi yazılır', () => {
+    const l = [fis('a', { muhasebe_gonderildi_at: '2026-12-30T22:30:00Z' })];
+    assert.equal(gonderimGunu(l, '2027-01-02'), '2026-12-31');
+    assert.equal(gonderimGunu([...l, fis('b')], '2027-01-02'), '2027-01-02');
+    assert.match(gonderimGunuBilgisi('2026-12-30', l), /Kasım 2026 dönemine.*Kayıtlı gönderim günü değişir/);
+  });
 });
 
 describe('dönem kodu', () => {

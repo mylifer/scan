@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppLockGate } from '../components/AppLockGate';
 import { CategoryPickerHost } from '../components/CategoryPickerHost';
+import { SentDateHost } from '../components/SentDateHost';
 import { ResetPassword } from '../components/ResetPassword';
 import { ToastHost } from '../components/ToastHost';
 import { DuplicateCompareHost } from '../components/DuplicateCompareHost';
@@ -195,6 +196,7 @@ export default function RootLayout() {
           <ActionSheetHost />
           <DuplicateCompareHost />
           <CategoryPickerHost />
+          <SentDateHost />
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

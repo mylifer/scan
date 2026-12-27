@@ -19,13 +19,14 @@ import { confirmDestructive, showActionSheet } from '../../lib/actionSheet';
 import { showAlert } from '../../lib/alert';
 import { confirmIfDuplicate } from '../../lib/confirmDuplicate';
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from '../../lib/fisIsareti';
-import { formatTL, parseAmount, shortTrDate } from '../../lib/format';
+import { formatTL, parseAmount, shortTrDate, trDateToIso } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
 import { parseTags, tagsToInput } from '../../lib/receiptExtras';
 import { useWide } from '../../lib/layout';
 import { categoryMeta, fontFamily, useShadcnTheme, useTheme } from '../../lib/theme';
 import { shareReceipt } from '../../services/export/shareReceipt';
 import { prepareArchiveImage } from '../../services/image/prepareReceiptImages';
+import { showSentDatePicker } from '../../lib/sentDatePicker';
 import { showToast } from '../../lib/toast';
 import {
   attachReceiptImage,
@@ -66,12 +67,12 @@ export default function ReceiptDetailScreen() {
   const [marking, setMarking] = useState(false);
 
   /** Muhasebeciye gönderildi işaretini açar/kapatır (formdaki kaydedilmemiş değişikliklerden bağımsız) */
-  async function toggleSent(on: boolean) {
+  async function toggleSent(on: boolean, at: string = new Date().toISOString()) {
     if (!record) return;
     setMarking(true);
     try {
-      await markReceiptsSent([record.id], on);
-      setRecord({ ...record, muhasebe_gonderildi_at: on ? new Date().toISOString() : null });
+      await markReceiptsSent([record.id], on, on ? at : undefined);
+      setRecord({ ...record, muhasebe_gonderildi_at: on ? at : null });
       haptics.success();
       showToast(on ? 'Muhasebeciye gönderildi olarak işaretlendi' : 'Gönderildi işareti kaldırıldı', 'info');
     } catch (e) {
@@ -80,6 +81,11 @@ export default function ReceiptDetailScreen() {
     } finally {
       setMarking(false);
     }
+  }
+
+  /** Geç işaretlenen fişte gerçek gönderim günü (KDV ayını belirler) */
+  function pickSentDate() {
+    if (record) showSentDatePicker({ title: record.firma_adi, fisler: [record], onSelect: (at) => void toggleSent(true, at) });
   }
 
   /** Faaliyet dışı / KDV'ye dahil değil işareti: hemen kaydedilir, formdaki etiketlere de yansır (Kaydet geri almasın) */
@@ -260,7 +266,7 @@ export default function ReceiptDetailScreen() {
           <View style={{ maxWidth: 1100, width: '100%', gap: 24 }}>
             <WebPageHeader
               title={values.firmaAdi || record.firma_adi || 'Fiş Detayı'}
-              description={`${formatTL(parseAmount(values.toplamTutar))} · ${shortTrDate(values.tarih || record.tarih)} · ${categoryMeta(values.kategori).label}`}
+              description={`${formatTL(parseAmount(values.toplamTutar))} · ${shortTrDate(trDateToIso(values.tarih) ?? record.tarih)} · ${categoryMeta(values.kategori).label}`}
               onBack={() => router.back()}
               badge={
                 record.muhasebe_gonderildi_at ? (
@@ -349,11 +355,14 @@ export default function ReceiptDetailScreen() {
                       </View>
                       <WebSwitch
                         checked={!!record.muhasebe_gonderildi_at}
-                        onCheckedChange={toggleSent}
+                        onCheckedChange={(on) => void toggleSent(on)}
                         disabled={marking}
                         accessibilityLabel="Muhasebeciye gönderildi"
                       />
                     </View>
+                    <WebButton variant="secondary" onPress={pickSentDate} disabled={marking}>
+                      {record.muhasebe_gonderildi_at ? 'Gönderim Gününü Değiştir' : 'Başka Bir Gün Gönderildi'}
+                    </WebButton>
                     {ISARETLER.map(({ isaret, aciklama }) => (
                       <View key={isaret} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
                         <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
@@ -412,9 +421,15 @@ export default function ReceiptDetailScreen() {
               marking ? (
                 <ActivityIndicator />
               ) : (
-                <Switch value={!!record.muhasebe_gonderildi_at} onValueChange={toggleSent} accessibilityLabel="Muhasebeciye gönderildi" />
+                <Switch value={!!record.muhasebe_gonderildi_at} onValueChange={(on) => void toggleSent(on)} accessibilityLabel="Muhasebeciye gönderildi" />
               )
             }
+          />
+          <ListRow
+            title={record.muhasebe_gonderildi_at ? 'Gönderim Gününü Değiştir' : 'Başka Bir Gün Gönderildi'}
+            tone="action"
+            onPress={pickSentDate}
+            disabled={marking}
           />
         </ListSection>
         <ListSection footer={'"KDV\'ye dahil değil" fiş harcamalarda kalır, KDV hesabına katılmaz. "Faaliyet dışı" yalnızca hatırlatmadır, hesabı değiştirmez.'}>
