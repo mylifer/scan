@@ -23,8 +23,8 @@
 
 ## Yarım kalan
 
-- `modules/icloud-yedek` (Swift) bu ortamda derlenemiyor; 1.67.0'ın TestFlight derlemesi ilk gerçek derlemesi.
-  Gerçek iPhone'da da henüz denenmedi (klasör seçimi, yükleme durumu, Wi-Fi denetimi).
+- iCloud yedeği gerçek iPhone'da henüz denenmedi (klasör seçimi, yükleme durumu, Wi-Fi denetimi).
+  `modules/icloud-yedek` bulut ortamında derlenemez; EAS'te hatasız derlendi.
 - `claude/quirky-hawking-kxodn1` (24 Kasım): web'den e-Fatura / e-Arşiv **kesme** özelliği, test
   kilidiyle yazıldı, **birleştirilmedi**. Yayın dalının çok gerisinde.
 - `claude/trusting-clarke-kmioed` (14 Kasım): QNB sunucu hatasında yeniden deneme, birleştirilmemiş
@@ -32,5 +32,5 @@
 
 ## Sıradaki adım
 
-- 1.67.0'ın TestFlight derlemesine Actions'tan bakmak ("iPhone uygulaması", `action: build`); sonra
-  kullanıcıdan iCloud yedeğini denemesini istemek.
+- 1.67.0 (derleme 11) 27 Aralık'ta Apple'a gönderildi. Kullanıcıdan TestFlight'tan güncelleyip iCloud
+  yedeğini denemesi istendi; sonucunu beklemek.
