@@ -22,6 +22,8 @@ import { HOST_APP_NAME, VERSION_LABEL } from '../../../lib/version';
 import { useMonthlyBudget } from '../../../lib/budget';
 import { showToast } from '../../../lib/toast';
 import { yedekGerekli, yedekMetni } from '../../../lib/userExtras';
+import { yedekSorunu } from '../../../lib/icloudYedek';
+import { icloudKlasorSec, icloudKontrol, icloudOtomatikAyarla, icloudYedekAl, useICloudYedek } from '../../../services/backup/icloudYedek';
 import { markBackupDone } from '../../../services/supabase/extrasRepository';
 import { bildirimCihaziniSil } from '../../../services/reminders/draftPush';
 import { disableReminder, enableReminder, isReminderEnabled, remindersSupported } from '../../../services/reminders/taxReminders';
@@ -145,6 +147,88 @@ export default function SettingsScreen() {
 
   /** Yedekleme / geri yükleme sürerken satırda gösterilen ilerleme */
   const [backupStatus, setBackupStatus] = useState<{ kind: 'backup' | 'restore'; text: string } | null>(null);
+
+  const ic = useICloudYedek();
+  const icloudSorunu = ic.klasor || !ic.klasorVar ? yedekSorunu(ic.durum, ic.klasorVar) : null;
+  useEffect(() => {
+    void icloudKontrol();
+  }, []);
+
+  /** iCloud klasörünü seçtirir; seçilirse otomatik yedek de açılır */
+  function klasorSec(sonra?: () => void) {
+    showActionSheet({
+      title: 'iCloud Klasörü',
+      message: 'Açılacak pencerede Göz At → iCloud Drive’a girin. Yedekler için bir klasöre girin (yeni klasör de açabilirsiniz) ve sağ üstteki Aç’a dokunun. Bunu bir kez yapmanız yeterli.',
+      options: [
+        {
+          label: 'Klasör Seç',
+          onPress: async () => {
+            try {
+              if (!(await icloudKlasorSec())) return;
+              haptics.success();
+              if (sonra) sonra();
+              else showToast('Yedekler bu klasöre konacak');
+            } catch (e) {
+              const kod = (e as { code?: string }).code;
+              showAlert('Klasör seçilemedi', kod === 'ERR_ICLOUD_DEGIL' ? 'Bu klasör iCloud Drive’da değil. iCloud Drive’ın içinden bir klasör seçin.' : errorMessage(e));
+            }
+          },
+        },
+      ],
+    });
+  }
+
+  async function icloudBackup() {
+    setBackupStatus({ kind: 'backup', text: 'Hazırlanıyor' });
+    try {
+      const { sonuc: r, bulut } = await icloudYedekAl((done, total) =>
+        setBackupStatus({ kind: 'backup', text: done < total ? `Fotoğraflar ${done}/${total}` : 'iCloud’a konuyor' }),
+      );
+      if (r.failedPhotos) {
+        haptics.error();
+        showAlert('Yedek eksik', `${r.receipts} fiş iCloud klasörüne kondu ama ${r.failedPhotos} fotoğraf indirilemedi. Bu yedek tam sayılmaz; bağlantınızı kontrol edip yeniden alın.`);
+      } else if (bulut === 'dolu') {
+        haptics.error();
+        showAlert('iCloud alanınız dolu', 'Yedek hazır ama iCloud’a yüklenemedi. Yer açtığınızda kendiliğinden yüklenir; o zamana kadar yalnızca bu telefonda durur.');
+      } else if (bulut === 'yuklendi') {
+        haptics.success();
+        setYeniYedekAt(new Date().toISOString());
+        showToast(`${r.receipts} fiş ve ${r.photos} fotoğraf iCloud’a yedeklendi`);
+      } else if (bulut === 'bekliyor') {
+        haptics.success();
+        showToast('Yedek klasöre kondu; iCloud’a yükleme sürüyor');
+      } else {
+        showAlert('Yedeğin yüklendiği doğrulanamadı', 'Yedek klasöre kondu ama iCloud’a yüklendiği henüz görülemedi. Uygulama kontrol etmeye devam edecek.');
+      }
+    } catch (e) {
+      void icloudKontrol();
+      showAlert('Yedeklenemedi', errorMessage(e));
+    } finally {
+      setBackupStatus(null);
+    }
+  }
+
+  /** "Tam Yedek Al": klasör seçiliyse doğrudan iCloud'a; değilse önce sorulur */
+  function tamYedek() {
+    if (!ic.destek) return void backup();
+    if (ic.klasor && ic.klasorVar) return void icloudBackup();
+    showActionSheet({
+      title: 'Tam Yedek Al',
+      message: ic.klasorVar ? undefined : 'Seçtiğiniz iCloud klasörüne ulaşılamıyor. Silinmiş ya da iCloud Drive kapatılmış olabilir.',
+      options: [
+        { label: 'iCloud’a Yedekle', onPress: () => klasorSec(() => void icloudBackup()) },
+        { label: 'Başka Yere Kaydet', onPress: () => void backup() },
+      ],
+    });
+  }
+
+  function otomatikDegistir(on: boolean) {
+    if (on && (!ic.klasor || !ic.klasorVar)) return klasorSec();
+    void icloudOtomatikAyarla(on);
+  }
+  const otomatikAcik = ic.durum.otomatik && (!!ic.klasor || !ic.klasorVar);
+  const otomatikAciklama = icloudSorunu ? `${icloudSorunu.baslik}. ${icloudSorunu.aciklama}.` : 'Haftada bir, fişler değiştiyse, Wi-Fi’dayken';
+  const YEDEK_ACIKLAMA = 'Geri yüklerken hesabınızda zaten olan fişler atlanır, hiçbir fiş silinmez.';
 
   async function backup() {
     setBackupStatus({ kind: 'backup', text: 'Hazırlanıyor' });
@@ -334,7 +418,7 @@ export default function SettingsScreen() {
                   <WebButton
                     variant="outline"
                     icon={{ sf: 'icloud.and.arrow.up.fill', ion: 'cloud-upload' }}
-                    onPress={backup}
+                    onPress={tamYedek}
                     disabled={!!backupStatus}
                     loading={backupStatus?.kind === 'backup'}>
                     Tam Yedek Al
@@ -347,6 +431,20 @@ export default function SettingsScreen() {
                     loading={backupStatus?.kind === 'restore'}>
                     Yedekten Geri Yükle
                   </WebButton>
+                  {ic.destek && ic.klasor ? (
+                    <WebButton variant="outline" onPress={backup} disabled={!!backupStatus}>
+                      Başka Yere Kaydet
+                    </WebButton>
+                  ) : null}
+                  {ic.destek ? (
+                    <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View style={{ gap: 2, flex: 1, paddingRight: 12 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '500', color: st.cardForeground }}>Otomatik iCloud Yedeği{ic.klasor ? ` · ${ic.klasor}` : ''}</Text>
+                        <Text style={{ fontSize: 12, color: st.mutedForeground }}>{otomatikAciklama}</Text>
+                      </View>
+                      <WebSwitch checked={otomatikAcik} onCheckedChange={otomatikDegistir} />
+                    </View>
+                  ) : null}
                 </CardContent>
               </Card>
             </View>
@@ -588,17 +686,49 @@ export default function SettingsScreen() {
 
           <ListSection
             header="Yedek"
-            footer="Tüm fişler ve fotoğrafları tek bir dosyaya kaydedilir; iPhone'da Dosyalar → iCloud Drive'a kaydedebilirsiniz. Geri yüklerken hesabınızda zaten olan fişler atlanır, hiçbir fiş silinmez.">
+            footer={
+              ic.destek
+                ? `Tüm fişler ve fotoğrafları tek bir dosyada seçtiğiniz iCloud klasörüne konur; son 3 yedek saklanır. ${YEDEK_ACIKLAMA}`
+                : `Tüm fişler ve fotoğrafları tek bir dosyaya kaydedilir; iPhone'da Dosyalar → iCloud Drive'a kaydedebilirsiniz. ${YEDEK_ACIKLAMA}`
+            }>
             <ListRow
               title="Tam Yedek Al"
               subtitle={sonYedek ? `Son yedek: ${sonYedek.toLocaleLowerCase('tr-TR')}${yedekGerekli(yedekBilgisi) ? ' · yenileyin' : ''}` : undefined}
               icon={{ sf: 'icloud.and.arrow.up.fill', ion: 'cloud-upload', color: theme.blue }}
-              onPress={backup}
+              onPress={tamYedek}
               disabled={!!backupStatus}
               value={backupStatus?.kind === 'backup' ? backupStatus.text : undefined}
               accessory={backupStatus?.kind === 'backup' ? <ActivityIndicator /> : undefined}
               chevron={!backupStatus}
             />
+            {ic.destek ? (
+              <ListRow
+                title="Otomatik iCloud Yedeği"
+                subtitle={otomatikAciklama}
+                cokSatir
+                icon={{ sf: 'arrow.triangle.2.circlepath.icloud.fill', ion: 'sync', color: theme.blue }}
+                accessory={<Switch value={otomatikAcik} onValueChange={otomatikDegistir} accessibilityLabel="Otomatik iCloud yedeği" />}
+              />
+            ) : null}
+            {ic.destek && (ic.klasor || !ic.klasorVar) ? (
+              <ListRow
+                title="iCloud Klasörü"
+                value={ic.klasorVar ? (ic.klasor ?? undefined) : 'Ulaşılamıyor'}
+                icon={{ sf: 'folder.fill', ion: 'folder', color: theme.blue }}
+                onPress={() => klasorSec()}
+                disabled={!!backupStatus}
+                chevron
+              />
+            ) : null}
+            {ic.destek && ic.klasor ? (
+              <ListRow
+                title="Başka Yere Kaydet"
+                icon={{ sf: 'square.and.arrow.up.fill', ion: 'share', color: theme.blue }}
+                onPress={backup}
+                disabled={!!backupStatus}
+                chevron
+              />
+            ) : null}
             <ListRow
               title="Yedekten Geri Yükle"
               icon={{ sf: 'icloud.and.arrow.down.fill', ion: 'cloud-download', color: theme.teal }}

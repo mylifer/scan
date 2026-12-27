@@ -14,6 +14,7 @@ import { ToastHost } from '../components/ToastHost';
 import { DuplicateCompareHost } from '../components/DuplicateCompareHost';
 import { ActionSheetHost } from '../components/ui/ActionSheetHost';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
+import { useOtomatikICloudYedek } from '../hooks/useOtomatikICloudYedek';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { showAlert } from '../lib/alert';
@@ -44,6 +45,7 @@ function RootNavigator() {
   useEffect(() => {
     void loadCustomCategories(userId);
   }, [userId]);
+  useOtomatikICloudYedek(userId);
 
   const signedIn = !!session;
   // Ana ekran kısayolları (Fiş Tara, Karekod…) yalnızca giriş yapılmışken

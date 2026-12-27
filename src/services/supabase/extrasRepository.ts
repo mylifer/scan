@@ -23,11 +23,13 @@ export async function saveFaaliyet(faaliyet: string | null): Promise<void> {
   await faaliyetDegistir(supabase, faturaIsaretDeposu, () => faaliyetYaz(supabase, uid, faaliyet));
 }
 
-/** Tam yedek alındı. Kurulum yoksa ya da bağlantı koptuysa sessizce geçilir (yedek dosyası zaten hazır). */
-export async function markBackupDone(): Promise<void> {
+/** Tam yedek alındı. Kurulum yoksa ya da bağlantı koptuysa sessizce geçilir (yedek dosyası zaten hazır); yazılamadıysa false. */
+export async function markBackupDone(at = new Date()): Promise<boolean> {
   try {
-    await yedekAlindiYaz(supabase, await currentUserId());
+    await yedekAlindiYaz(supabase, await currentUserId(), at);
+    return true;
   } catch {
     // hatırlatma bir sonraki yedeğe kadar sürer
+    return false;
   }
 }

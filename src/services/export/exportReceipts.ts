@@ -33,6 +33,13 @@ async function shareStream<R>(filename: string, mimeType: string, uti: string, b
     downloadBlob(new Blob(chunks as BlobPart[], { type: mimeType }), filename);
     return result;
   }
+  const { file, result } = await writeStreamToCache(filename, build);
+  await shareCachedFile(file, filename, mimeType, uti);
+  return result;
+}
+
+/** Dosyayı parça parça üretip önbelleğe yazar (iPhone). Üretim yarıda kalırsa dosya silinir. */
+export async function writeStreamToCache<R>(filename: string, build: (sink: (chunk: Uint8Array) => void) => Promise<R>): Promise<{ file: File; result: R }> {
   const file = new File(Paths.cache, filename);
   if (file.exists) file.delete();
   file.create();
@@ -50,8 +57,7 @@ async function shareStream<R>(filename: string, mimeType: string, uti: string, b
     throw e;
   }
   handle.close();
-  await shareCachedFile(file, filename, mimeType, uti);
-  return result;
+  return { file, result };
 }
 
 function downloadBlob(blob: Blob, filename: string) {

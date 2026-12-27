@@ -8,6 +8,7 @@ import {
   photoEntryName,
   planRestore,
 } from '../../lib/backupFormat';
+import { yedekIzi } from '../../lib/icloudYedek';
 import { APP_VERSION } from '../../lib/version';
 import type { ChunkSink } from '../export/exportPackage';
 import { categoriesReady } from '../supabase/schema';
@@ -22,6 +23,8 @@ export interface BackupResult {
   photos: number;
   /** İndirilemeyen fotoğraf sayısı (yedek yine oluşturulur, bu fişler fotoğrafsız yedeklenir) */
   failedPhotos: number;
+  /** Yedekteki fişlerin parmak izi (bkz. lib/icloudYedek) */
+  iz: string;
 }
 
 /**
@@ -74,7 +77,7 @@ export async function createBackup(sink: ChunkSink, onProgress?: (done: number, 
   add(MANIFEST_NAME, strToU8(JSON.stringify(buildManifest(fisler, saved, new Date().toISOString(), APP_VERSION))), true);
   zip.end();
   if (zipError) throw zipError;
-  return { receipts: fisler.length, photos: saved.size, failedPhotos: withPhoto.length - saved.size };
+  return { receipts: fisler.length, photos: saved.size, failedPhotos: withPhoto.length - saved.size, iz: yedekIzi(fisler) };
 }
 
 export interface RestorePreview {
