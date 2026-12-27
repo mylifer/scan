@@ -8,14 +8,23 @@
 
 ## Şu an (27 Aralık 2026)
 
-- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.66.1** (telefon) ve **1.15.0** (web).
-- 1.66.0'ın TestFlight sürümü (derleme 9) açılırken çöküyordu; 1.66.1'de düzeltildi. Neden: hazır
-  iPhone parçaları birbirine uymayan sürümlerdeydi, artık sabitler (`yerelSurumler.test.ts`).
+- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.67.0** (telefon) ve **1.15.0** (web).
+- 1.66.1 (derleme 10) TestFlight'ta; kullanıcı açıldığını doğruladı. 1.66.0'ın (derleme 9) açılış çökmesi
+  birbirine uymayan hazır iPhone parçalarındandı, artık sabitler (`yerelSurumler.test.ts`).
+- 1.67.0: iCloud yedeği (elle ve haftalık otomatik). Kurallar `AGENTS.md`, "iCloud backup".
+
+## Kararlar
+
+- iCloud yedeğinde klasörü kullanıcı bir kez seçer. Uygulamaya özel iCloud alanı seçilmedi: derleme
+  App Store Connect anahtarıyla yapıldığından Apple'daki iCloud alanı otomatik açılamıyor, kullanıcının
+  geliştirici sitesinde elle kurulum yapması ve imzanın değişmesi gerekiyordu.
+- `react-native-cloud-storage` kullanılmadı: dosyanın iCloud'a gerçekten yüklenip yüklenmediğini bildirmiyor.
+- Google Drive kullanıcıya anlatıldı; iCloud'u seçti.
 
 ## Yarım kalan
 
-- 1.66.1 telefona ancak **yeni bir TestFlight sürümüyle** gelir ("iPhone uygulaması" iş akışı,
-  `action: build`). Yapılıp yapılmadığı burada bilinmiyor; önce Actions'a bakılmalı.
+- `modules/icloud-yedek` (Swift) bu ortamda derlenemiyor; 1.67.0'ın TestFlight derlemesi ilk gerçek derlemesi.
+  Gerçek iPhone'da da henüz denenmedi (klasör seçimi, yükleme durumu, Wi-Fi denetimi).
 - `claude/quirky-hawking-kxodn1` (24 Kasım): web'den e-Fatura / e-Arşiv **kesme** özelliği, test
   kilidiyle yazıldı, **birleştirilmedi**. Yayın dalının çok gerisinde.
 - `claude/trusting-clarke-kmioed` (14 Kasım): QNB sunucu hatasında yeniden deneme, birleştirilmemiş
@@ -23,4 +32,5 @@
 
 ## Sıradaki adım
 
-- 1.66.1'in TestFlight sürümünü denetlemek.
+- 1.67.0'ın TestFlight derlemesine Actions'tan bakmak ("iPhone uygulaması", `action: build`); sonra
+  kullanıcıdan iCloud yedeğini denemesini istemek.
