@@ -406,6 +406,62 @@ test('yedek hatırlatması: yedek inince kaybolur', async (b) => {
   await close();
 });
 
+test('kişisel kısım ve gönderilmiş fişi düzeltme: KDV yalnızca iş kısmından düşer, yeniden gönderim sorulur', async (b) => {
+  const gonderim = `${isoDate(0, 1)}T09:00:00Z`;
+  const kayit = receipt('a', 'KARMA MARKET', isoDate(0, 1), 230, { kdv_yuzde10: 10, kdv_yuzde20: 20, toplam_kdv: 30, muhasebe_gonderildi_at: gonderim });
+  const items = [
+    { id: 'k0', receipt_id: 'a', sira: 0, ad: 'DOSYA', miktar: 1, tutar: 120, kdv_orani: 20 },
+    { id: 'k1', receipt_id: 'a', sira: 1, ad: 'ÇİKOLATA', miktar: 1, tutar: 55, kdv_orani: 10, faaliyet_disi: true },
+    { id: 'k2', receipt_id: 'a', sira: 2, ad: 'ÇAY', miktar: 1, tutar: 55, kdv_orani: 10 },
+  ];
+  const { page, backend, errors, close } = await open(b, { receipts: [kayit], extras: [], or: (r, f) => (f.includes('muhasebe_gonderildi_at') ? r : []), tables: { receipt_items: items }, efatura: () => ({ body: { faturalar: [] } }) }, 'fisler/detay/?id=a');
+  await page.locator('label', { hasText: 'Bir kısmı kişisel' }).click();
+  await page.getByRole('button', { name: 'Faaliyet dışı görünenleri seç' }).click();
+  assert.equal(await page.locator('#kisisel10').inputValue(), '55,00');
+  await gorunur(page, /Kişisel kısım ₺55,00; bunun ₺5,00 KDV'si düşülmeyecek/);
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await gorunur(page, 'Bu fiş muhasebeciye gönderilmişti');
+  assert.deepEqual(backend.db.receipts[0].kisisel, { t0: 0, t1: 0, t10: 55, t20: 0, kalemler: [1] });
+  await page.getByRole('button', { name: 'İşareti Kaldır' }).click();
+  await page.waitForURL(/fisler\/$/);
+  assert.equal(backend.db.receipts[0].muhasebe_gonderildi_at, null);
+  await gorunur(page, 'Bir kısmı kişisel');
+  await page.goto(`${APP}kdv/`, { waitUntil: 'networkidle' });
+  await kdvAyi(page);
+  await gorunur(page, '₺25,00');
+  await gorunur(page, /kişisel kısm/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('iade fişi eksi kaydedilir; uyuşmayan KDV sorulmadan kaydedilmez', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [receipt('a', 'MAĞAZA', isoDate(0, 1), 240, { kdv_yuzde20: 40, toplam_kdv: 40 })], extras: [], or: (r, f) => (f.includes('muhasebe_gonderildi_at') ? r : []), efatura: () => ({ body: { faturalar: [] } }) }, 'fisler/yeni/');
+  await page.locator('#firmaAdi').fill('MAĞAZA İADE');
+  await page.locator('#tarih').fill(isoDate(0, 1).split('-').reverse().join('.'));
+  await page.locator('#toplamTutar').fill('-120');
+  await page.locator('#kdvYuzde20').fill('30');
+  const kaydet = page.getByRole('button', { name: 'Kaydet', exact: true });
+  await kaydet.click();
+  await gorunur(page, /Toplam tutar eksi olamaz/);
+  await page.locator('#toplamTutar').fill('120');
+  await page.locator('label', { hasText: 'İade fişi' }).click();
+  await kaydet.click();
+  await gorunur(page, 'Tutarlar uyuşmuyor');
+  await page.getByRole('button', { name: 'Düzelt' }).click();
+  assert.equal(backend.db.receipts.length, 1);
+  await page.locator('#kdvYuzde20').fill('20');
+  await kaydet.click();
+  await page.waitForURL(/fisler\/$/);
+  const y = backend.db.receipts.find((r) => r.id !== 'a');
+  assert.deepEqual([y.toplam_tutar, y.kdv_yuzde20], [-120, -20]);
+  await gorunur(page, '-₺120,00');
+  await page.goto(`${APP}kdv/`, { waitUntil: 'networkidle' });
+  await kdvAyi(page);
+  await gorunur(page, '₺20,00');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 (async () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'index.html')), 'Önce derleyin: npm run test:e2e:web');
   const server = await startServer(ROOT, PORT);

@@ -1,13 +1,15 @@
 import type { ReceiptRecord } from '../types/receipt';
+import { trDateToIso } from './format';
 
 /** Fişteki KDV sütunları. 10 ve 20 sütunları, oranların değiştiği 10.07.2023'ten önceki fişlerde %8 ve %18'dir. */
 export type Dilim = 1 | 10 | 20;
 export const DILIMLER: readonly Dilim[] = [1, 10, 20];
 const ORAN_DEGISIMI = '2023-07-10';
 
-/** Dilimin fiş tarihindeki gerçek KDV oranı */
+/** Dilimin fiş tarihindeki gerçek KDV oranı. Tarih YYYY-AA-GG ya da formdaki gibi GG.AA.YYYY olabilir. */
 export function gercekOran(dilim: Dilim, tarih: string): number {
-  if (dilim === 1 || !tarih || tarih >= ORAN_DEGISIMI) return dilim;
+  const iso = /^\d{4}-/.test(tarih) ? tarih : trDateToIso(tarih);
+  if (dilim === 1 || !iso || iso >= ORAN_DEGISIMI) return dilim;
   return dilim === 10 ? 8 : 18;
 }
 

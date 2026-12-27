@@ -40,6 +40,8 @@ export const SAYILMAYAN = {
 export const dovizliNotu = (adet: number | undefined) =>
   adet ? `${adet} dövizli fatura hesaba katılmadı; KDV'sini muhasebeciniz ayrıca eklemeli.` : null;
 
+export const KDV_KESIN_DEGIL = "Bu ayın KDV'si kesin değil";
+
 /** KDV hesabının kesinliğini etkileyen, sessizce geçilmemesi gereken notlar (mobil ve web) */
 export function kdvUyarilari(k: KdvAy, durum: { eksikEslesmeAylari?: readonly string[]; qnbUyarilari?: readonly string[] }): string[] {
   return [

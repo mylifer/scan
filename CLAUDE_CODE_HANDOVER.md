@@ -89,6 +89,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.61.0 · Web 1.10.0:** Otomatik faaliyet kontrolü (011): kullanıcı faaliyetini Ayarlar'a yazar; okunan fişler, fiş kalemleri ve gelen e-Faturalar kendiliğinden "faaliyet dışı" / "kısmen faaliyet dışı" işaretlenir (ayrıntı: bölüm C, Fiş kalemleri).
 - **1.63.0 · Web 1.12.0:** Ortak giderler (fiş + gelen e-Fatura), tahmini kâr, ay kapanışı, muhasebeciye tek akışta gönderme, kısa ana sayfa + Raporlar (mobil), çoklu fiş yükleme ve ⌘K arama (web), ürünlerde arama, sunucuda planlı tarama ve bildirim (012). Kurallar: bölüm C.6–C.8.
 - **1.64.0 · Web 1.13.0:** Gönderim günü seçilebilir ve sonradan düzeltilebilir (`gonderimAni`, `gonderimGunuHatasi` · `src/lib/gonderim.ts`; `SentDateHost` mobil, `SentDateDialog` web). KDV dönemi seçilen güne göre belirlenir.
+- **1.65.0 · Web 1.14.0:** İade fişi (eksi tutar) ve fişin kişisel kısmı (`receipts.kisisel`, 013); tek eşleştirme kuralı (`src/lib/eslestirme.ts`), tutar/KDV uyuşmazlığı sorusu (`fisTutarlilik.ts`), KDV'nin kesin olmadığı durumlarda uyarı (`kdvUyarilari`), webde gönderilmiş fişi düzeltince yeniden gönderim sorusu. Hesaplar `hesapCekirdegi.test.ts` içinde bağımsız ikinci hesapla karşılaştırılır.
 
 ---
 
@@ -120,7 +121,7 @@ scan/
 │   │   ├── components/          # HeroUI tabanlı sayfa bileşenleri (components/ui yok)
 │   │   └── lib/                 # Web veri katmanı (13 test dosyası, 56 Vitest testi)
 ├── supabase/
-│   ├── migrations/              # 001–011 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
+│   ├── migrations/              # 001–013 SQL kurulumları (yalnız ekleme yapar, tekrar çalıştırılabilir)
 │   └── functions/               # analyze-receipt (Gemini), qnb-efatura (QNB SOAP + UBL KDV tamamlama),
 │                                # kalem-doldur (eski fiş kalemleri), _shared/kalemler.ts (uygulamayla ortak)
 ├── .github/workflows/

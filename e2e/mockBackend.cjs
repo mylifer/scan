@@ -52,7 +52,7 @@ function filterRows(rows, sp) {
  *        opts.extras: user_extras satırları (verilmezse 010 kurulumu yapılmamış sayılır)
  *        opts.tables: ek tablolar { ad: satırlar } (ör. receipt_items, efatura_isaretleri; verilmezse kurulum yapılmamış sayılır)
  *        opts.analyze (istek gövdesi) => fiş okuma yanıtı (analyze-receipt; web paneli)
- *        opts.or (satırlar) => or=... sorgusunun yanıtı (ör. KDV fişleri; varsayılan boş)
+ *        opts.or (satırlar, filtre) => or=... sorgusunun yanıtı (ör. KDV fişleri; varsayılan boş)
  *        opts.efatura (istek gövdesi) => { status?, body } (qnb-efatura sunucu fonksiyonu)
  */
 async function installBackend(page, opts = {}) {
@@ -114,7 +114,7 @@ async function installBackend(page, opts = {}) {
       }
       if (m === 'GET') {
         // Mükerrer kontrolü (or=...) gerçek filtreyi taklit etmez; boş döner
-        if (url.searchParams.get('or')) return json(route, opts.or ? opts.or(state.db[t]) : []);
+        if (url.searchParams.get('or')) return json(route, opts.or ? opts.or(state.db[t], url.searchParams.get('or')) : []);
         const rows = filterRows(state.db[t] ?? [], url.searchParams).sort((a, b) => String(b.tarih ?? '').localeCompare(String(a.tarih ?? '')));
         return json(route, single ? rows[0] ?? null : rows);
       }

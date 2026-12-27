@@ -1172,6 +1172,59 @@ test('süresi dolmuş sıfırlama bağlantısı anlaşılır uyarı verir', asyn
   await context.close();
 });
 
+test('KDV ekranı: eksik olabilecek e-Fatura listesi ve dövizli fatura sonucun üstünde uyarılır', async (b) => {
+  const efatura = (body) => ({ body: { faturalar: body.yon === 'gelen' ? [{ ettn: `D${body.baslangic}`, belgeNo: 'D1', tarih: body.baslangic, unvan: 'DIŞ LTD', vkn: '1234567890', tutar: 1200, paraBirimi: 'USD', profil: 'TEMELFATURA', tip: 'SATIS', kdv: 200, matrah: 1000 }] : [], uyari: 'QNB 3 fatura sayıyor, listede 1 var.' } });
+  const { page, errors, close } = await open(b, { receipts: thisMonth(), extras: [], efatura }, 'kdv');
+  await page.getByText("Bu ayın KDV'si kesin değil").waitFor();
+  const govde = await gorunen(page);
+  assert.match(govde, /QNB 3 fatura sayıyor, listede 1 var/);
+  assert.match(govde, /1 dövizli fatura hesaba katılmadı/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('iade fişi ve kişisel kısım: eksi kaydedilir, uyuşmayan KDV sorulur, kişisel kısmın KDV’si düşülmez', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [], extras: [], or: (r, f) => (f.includes('muhasebe_gonderildi_at') ? r : []), efatura: () => ({ body: { faturalar: [] } }) }, 'manual');
+  const tutar = (i) => page.locator('input[placeholder="0,00"]').nth(i);
+  const kaydet = () => page.getByText('Kaydet', { exact: true }).click();
+  await page.locator('input[placeholder="Firma adı"]').fill('MAĞAZA İADE');
+  await tutar(0).fill('120');
+  await tutar(3).fill('30');
+  await page.getByLabel('İade fişi').click();
+  await kaydet();
+  await page.getByText('Tutarlar uyuşmuyor').waitFor();
+  assert.equal(backend.db.receipts.length, 0, 'onaysız kaydedilmemeli');
+  await page.getByText('Düzelt', { exact: true }).click();
+  await page.waitForTimeout(400);
+  await tutar(3).fill('20');
+  await kaydet();
+  await page.waitForTimeout(1500);
+  assert.deepEqual([backend.db.receipts[0]?.toplam_tutar, backend.db.receipts[0]?.kdv_yuzde20], [-120, -20]);
+  assert.equal('kisisel' in backend.db.receipts[0], false, 'dokunulmayan sütun gönderilmez');
+  await page.goto(`${APP}manual`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(800);
+  await page.locator('input[placeholder="Firma adı"]').fill('KARMA MARKET');
+  await tutar(0).fill('360');
+  await tutar(3).fill('60');
+  await page.getByLabel('Bir kısmı kişisel').click();
+  await page.getByLabel("Kişisel tutar, %20 KDV'li").fill('60');
+  await page.getByText(/Kişisel kısım ₺60,00; bunun ₺10,00 KDV'si düşülmeyecek/).waitFor();
+  await kaydet();
+  await page.waitForTimeout(1500);
+  assert.equal(backend.db.receipts.find((r) => r.firma_adi === 'KARMA MARKET').kisisel.t20, 60);
+  // 60 − 10 kişisel − 20 iade = 30
+  await page.goto(`${APP}kdv`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  const ileri = page.getByLabel('Sonraki ay').last();
+  if (await ileri.isEnabled()) await ileri.click();
+  await page.waitForTimeout(1500);
+  const govde = await gorunen(page);
+  assert.match(govde, /₺30,00/);
+  assert.match(govde, /kişisel kısm/);
+  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  await close();
+});
+
 (async () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'index.html')), 'Önce derleyin: npm run test:e2e');
   const server = await startServer(ROOT, PORT);

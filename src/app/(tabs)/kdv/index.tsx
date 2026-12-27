@@ -14,7 +14,7 @@ import { errorMessage } from '../../../lib/errors';
 import { isaretNotlari } from '../../../lib/fisIsareti';
 import { capitalizeTr, formatTL, monthRange } from '../../../lib/format';
 import { haptics } from '../../../lib/haptics';
-import { faturaListesi, fisListesi, type KdvListe, kdvListeSec, kdvUyarilari, listeBos, sayilanFisler, SAYILMAYAN } from '../../../lib/kdvListe';
+import { faturaListesi, fisListesi, KDV_KESIN_DEGIL, type KdvListe, kdvListeSec, kdvUyarilari, listeBos, sayilanFisler, SAYILMAYAN } from '../../../lib/kdvListe';
 import { useWide } from '../../../lib/layout';
 import { devredenFisAylari, devredenIadeAylari, kdvAyAyrintisi } from '../../../lib/kdvAy';
 import { type FaturaYonu, oncekiFaturalariGetir } from '../../../lib/kdvDonemi';
@@ -75,6 +75,7 @@ export default function KdvScreen() {
 
   const ay = ayAraligi(offset);
   const kdv = sonuclar[ay.from]?.ozet;
+  const uyarilar = kdv ? kdvUyarilari(kdv, { eksikEslesmeAylari: eslesmeEksik[ay.from], qnbUyarilari: qnbUyarilari[ay.from] }) : [];
   const listeler = sonuclar[ay.from]?.listeler;
   const hata = hatalar[ay.from];
 
@@ -237,6 +238,12 @@ export default function KdvScreen() {
 
       {kdv && qnbNot[ay.from] ? <QnbDurumu not={qnbNot[ay.from]!} onRetry={yenile} /> : null}
 
+      {uyarilar.length ? (
+        <ListSection footer={uyarilar.join('\n\n')}>
+          <ListRow title={KDV_KESIN_DEGIL} icon={{ sf: 'exclamationmark.triangle.fill', ion: 'warning', color: theme.orange }} />
+        </ListSection>
+      ) : null}
+
       {kdv ? (
         <View style={[styles.cards, wide && styles.cardsWide]}>
           <View
@@ -311,7 +318,6 @@ export default function KdvScreen() {
               ...(kdv.dahilDegil ? [{ ad: `Faturası olup indirmedikleriniz (${kdv.dahilDegil.adet})`, tutar: -kdv.dahilDegil.kdv, liste: fisListesi('Faturası Olup İndirmedikleriniz', listeler!.dahilDegil, SAYILMAYAN.dahilDegil) }] : []),
             ]}
             not={[
-              ...kdvUyarilari(kdv, { eksikEslesmeAylari: eslesmeEksik[ay.from], qnbUyarilari: qnbUyarilari[ay.from] }),
               kdv.fis.eslesen ? `${kdv.fis.eslesen} fiş bir e-Faturayla aynı alışveriş olduğu için iki kez sayılmadı.` : '',
               kdv.iade.adet ? 'Kestiğim iade faturalarının KDV\'si, o alışları daha önce indirdiğim için buradan düşüldü.' : '',
               kdv.fis.suresiGecen

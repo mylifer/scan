@@ -9,8 +9,9 @@ import { parseAmount, round2, tutarHatasi } from '../lib/format';
 import { giderleriBirlestir } from '../lib/giderler';
 import { ayEkle, gonderimAyi, kdvAyAyrintisi, kdvSuresiGecti } from '../lib/kdvAy';
 import { kdvDonemiGetir, kdvFisleriGetir } from '../lib/kdvDonemi';
+import { gercekOran } from '../lib/kdvOrani';
 import { indirilecekFisKdv, kalemlerdenKisisel, kisiselOku, kisiselTutarlar } from '../lib/kisisel';
-import { faaliyetDisiSecim, kalemSec, kisiselAlanlari, kisiselYaz, seciliKalemler } from '../lib/kisiselForm';
+import { faaliyetDisiSecim, kalemSec, kisiselAlanlari, kisiselOzeti, kisiselYaz, seciliKalemler } from '../lib/kisiselForm';
 import { emptyForm, fromFormValues, muhasebeyiEtkiler, toFormValues, tutarUyarisi, validateForm } from '../lib/receiptForm';
 import { aylikKar } from '../lib/tahminiKar';
 import { buildManifest, parseManifest } from '../lib/backupFormat';
@@ -97,6 +98,11 @@ describe('kişisel kısım', () => {
     assert.equal(kalemlerdenKisisel(kalemler, [0, 2], '2026-11-05').oransiz, 1);
     assert.deepEqual(validateForm(v), []);
     assert.deepEqual(fromFormValues(v).kisisel, { t0: 0, t1: 0, t10: 11, t20: 0, kalemler: [1] });
+  });
+  it('özet, tarih nasıl yazılırsa yazılsın o günün KDV oranını kullanır', () => {
+    for (const t of ['01.12.2026', '27.12.2026']) assert.match(kisiselOzeti({ ...form, tarih: t, kisisel: { t0: '', t1: '', t10: '11,00', t20: '12,00' } }), /₺3,00 KDV/);
+    for (const t of ['01.12.2026', '2026-12-01', '']) assert.equal(gercekOran(10, t), 10);
+    for (const t of ['28.06.2023', '2023-06-28', '09.07.2023']) assert.equal(gercekOran(20, t), 18);
   });
   it('fişte olmayan ya da fişi aşan kişisel tutar kaydedilmez', () => {
     const k = (p: object) => validateForm({ ...form, kisisel: { t0: '', t1: '', t10: '', t20: '', ...p } });

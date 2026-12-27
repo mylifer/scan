@@ -7,7 +7,7 @@ import { formatTL } from "@shared/lib/format";
 import { haricKumesi, haricNotu } from "@shared/lib/haricFaturalar";
 import { ayEkle, devredenFisAylari, devredenIadeAylari, kdvAyAyrintisi } from "@shared/lib/kdvAy";
 import { ONCEKI_YOK, type OncekiFaturalar, oncekiFaturalariGetir } from "@shared/lib/kdvDonemi";
-import { faturaListesi, fisListesi, type KdvListe, kdvUyarilari, sayilanFisler, SAYILMAYAN } from "@shared/lib/kdvListe";
+import { faturaListesi, fisListesi, KDV_KESIN_DEGIL, type KdvListe, kdvUyarilari, sayilanFisler, SAYILMAYAN } from "@shared/lib/kdvListe";
 import { FIS_TIMEOUT_MS, kdvVerileriniGetir } from "@shared/lib/kdvYukle";
 import { faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { withTimeout } from "@shared/lib/retry";
@@ -195,6 +195,7 @@ export function KdvView() {
     return kdvAyAyrintisi(state.gelen, state.giden, state.fisler, haric, monthInfo.baslangic.slice(0, 7), undefined, state.onceki.gelen, state.onceki.giden);
   }, [state.key, activeKey, state.gelen, state.giden, state.fisler, state.onceki, monthInfo.baslangic, haric]);
   const kdv = sonucu?.ozet ?? null;
+  const uyarilar = kdv ? kdvUyarilari(kdv, { eksikEslesmeAylari: state.onceki.eksikAylar, qnbUyarilari: state.uyarilar }) : [];
   const listeler = sonucu?.listeler;
   /** Bu aydaki, kullanıcının yine de saydırdığı olağan dışı faturalar */
   const dahilOlagandisi = haricKaydi?.dahil ? state.giden.filter((f) => haricKaydi.ettnler.includes(f.ettn.toLowerCase())).length : 0;
@@ -302,6 +303,16 @@ export function KdvView() {
             </Alert.Content>
           </Alert>
         )
+      ) : null}
+
+      {uyarilar.length ? (
+        <Alert status="warning">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Title>{KDV_KESIN_DEGIL}</Alert.Title>
+            <Alert.Description>{uyarilar.join(" ")}</Alert.Description>
+          </Alert.Content>
+        </Alert>
       ) : null}
 
       <div className={`flex items-center gap-1.5 text-sm ${beyan.yakin ? "font-medium text-warning" : "text-muted"}`}>
@@ -536,7 +547,7 @@ export function KdvView() {
               </div>
             ) : null}
 
-            {kdv && [...kdvUyarilari(kdv, { eksikEslesmeAylari: state.onceki.eksikAylar, qnbUyarilari: state.uyarilar }), ...isaretNotlari(kdv.fis), faturaNotu].filter((n): n is string => !!n).map((not) => (
+            {kdv && [...isaretNotlari(kdv.fis), faturaNotu].filter((n): n is string => !!n).map((not) => (
               <div key={not} className="flex items-center gap-1.5 text-xs text-muted">
                 <Flag className="size-3.5 shrink-0 text-amber-500" />
                 <span>{not}</span>

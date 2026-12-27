@@ -51,7 +51,7 @@ export const faaliyetDisiSecim = (kalemler: readonly FisKalemi[]) => kalemler.fl
 /** Bölümün altındaki sonuç: ne kadar tutarın ne kadar KDV'si düşülmeyecek */
 export function kisiselOzeti(v: ReceiptFormValues): string {
   const d = fromFormValues(v);
-  const k = kisiselTutarlar({ tarih: d.tarih, toplam_tutar: d.toplamTutar, kdv_yuzde1: d.kdvYuzde1, kdv_yuzde10: d.kdvYuzde10, kdv_yuzde20: d.kdvYuzde20, kisisel: d.kisisel });
+  const k = kisiselTutarlar({ tarih: trDateToIso(d.tarih) ?? '', toplam_tutar: d.toplamTutar, kdv_yuzde1: d.kdvYuzde1, kdv_yuzde10: d.kdvYuzde10, kdv_yuzde20: d.kdvYuzde20, kisisel: d.kisisel });
   if (!k.tutar) return "Kişisel ürünlerin tutarını KDV dahil yazın. Bu kısmın KDV'si düşülmez, tutarı tahmini kâra gider yazılmaz; toplam harcamalarda kalır.";
   return `Kişisel kısım ${formatTL(k.tutar)}; bunun ${formatTL(k.kdv)} KDV'si düşülmeyecek. Tutar toplam harcamalarda kalır, tahmini kâra gider yazılmaz.`;
 }
