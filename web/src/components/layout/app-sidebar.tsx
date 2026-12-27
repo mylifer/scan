@@ -1,5 +1,6 @@
 "use client";
 
+import { AppIcon } from "@/components/app-icon";
 import { Avatar, Button, Dropdown, Kbd, Label, Separator, toast, Tooltip } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import {
@@ -13,7 +14,6 @@ import {
   PiggyBank,
   Plus,
   Receipt,
-  ScanLine,
   Search,
   Settings,
   ShoppingCart,
@@ -84,11 +84,7 @@ export function AppSidebar() {
     }
   };
 
-  const logo = (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-      <ScanLine className="size-[18px]" />
-    </span>
-  );
+  const logo = <AppIcon className="size-8 shrink-0" />;
 
   return (
     <Sidebar>

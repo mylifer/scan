@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanLine } from "lucide-react";
+import { AppIcon } from "@/components/app-icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -32,9 +32,7 @@ export default function LoginPage() {
     <div className="flex min-h-svh items-center justify-center bg-default/40 p-4">
       <Card className="w-full max-w-sm">
         <Card.Header className="items-center text-center">
-          <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <ScanLine className="size-5" />
-          </div>
+          <AppIcon className="mx-auto mb-2 size-12" />
           <Card.Title>Fiş Tarayıcı</Card.Title>
           <Card.Description>Hesabınıza giriş yapın</Card.Description>
         </Card.Header>
