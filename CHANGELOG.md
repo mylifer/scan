@@ -16,6 +16,13 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.67.0 — `56a2ad0`
+- **iCloud'a yedek (iPhone):** Ayarlar → Yedek'te bir kez iCloud Drive klasörü seçilir; "Tam Yedek Al" bundan sonra sormadan o klasöre koyar. "Başka Yere Kaydet" eski paylaşım menüsünü açar.
+- **Otomatik iCloud yedeği:** uygulama açıldığında son yedeğin üzerinden bir hafta geçtiyse, fişler değiştiyse ve Wi-Fi varsa kendiliğinden yedek alır (değişiklik olmasa da 28 günde bir).
+- Yedek, iCloud'a yüklendiği görülünce "alındı" sayılır. Son 3 yedek kalır; eskiler ancak yenisi yüklendikten sonra silinir, klasördeki başka dosyalara dokunulmaz.
+- iCloud doluysa, klasöre ulaşılamıyorsa ya da fotoğraf eksikse ana sayfada ve Ayarlar'da uyarı çıkar.
+- Kurulum: yeni bir TestFlight sürümü gerekir ("iPhone uygulaması" → `action: build`). Eski sürümde yedek eskisi gibi çalışır.
+
 ## 1.66.1 — `2a247b3`
 - **Düzeltme (iPhone):** 1.66.0'ın TestFlight sürümü (derleme 9) açılır açılmaz kapanıyordu. Uygulamanın hazır parçalarından biri, telefonun çekirdek parçasında olmayan bir şeyi arıyordu; hepsi birbirine uyan sürümlere getirildi ve yeniden bozulmasını önleyen bir test eklendi.
 - Kurulum: yeni bir TestFlight sürümü gerekir ("iPhone uygulaması" → `action: build`).

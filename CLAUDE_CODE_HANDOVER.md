@@ -92,6 +92,7 @@ Claude Code'un bıraktığı **v1.48.0** sürümünden itibaren projede iki para
 - **1.65.0 · Web 1.14.0:** İade fişi (eksi tutar) ve fişin kişisel kısmı (`receipts.kisisel`, 013); tek eşleştirme kuralı (`src/lib/eslestirme.ts`), tutar/KDV uyuşmazlığı sorusu (`fisTutarlilik.ts`), KDV'nin kesin olmadığı durumlarda uyarı (`kdvUyarilari`), webde gönderilmiş fişi düzeltince yeniden gönderim sorusu. Hesaplar `hesapCekirdegi.test.ts` içinde bağımsız ikinci hesapla karşılaştırılır.
 - **1.66.0 · Web 1.15.0:** Yeni simge "Yüzde" (`assets/icon.svg` → `scripts/render-icons.cjs`; web işareti `web/src/components/app-icon.tsx`) ve açılış canlandırması (`src/lib/acilis.ts`, `src/components/AcilisOrtusu.tsx`; kilit penceresinde de durur). Duran açılış rengi `app.json` → `expo-splash-screen` ile `ACILIS_RENK.duz` aynı kalmalı; saydam `splash-icon.png` silinirse duran ekran beyaz olur.
 - **1.66.1:** 1.66.0'ın TestFlight derlemesi (9) açılışta çöktü: `expo-modules-core` 58.1.0, React Native 0.88.0'da olmayan `RCTStatusBarAppearance` sınıfını arıyordu. Yerel parçalar `expo` 58.0.26 ile çıkan sürümlere birebir sabit (`yerelSurumler.test.ts`); açılış canlandırması Reanimated yerine React Native `Animated` kullanır.
+- **1.67.0:** iCloud yedeği: yerel modül `modules/icloud-yedek` (seçilen klasörün yer imi, iCloud yetkisi yok), kurallar `src/lib/icloudYedek.ts`, akış `src/services/backup/icloudYedek.ts`. Yalnızca 1.67.0+ TestFlight derlemesinde görünür.
 
 ---
 
