@@ -16,6 +16,20 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.63.0 · Web 1.12.0 — `6ac2990`
+- **Giderler (mobil + web):** Toplam gider, bütçe ve kategoriler artık fişlerle birlikte gelen e-Faturaları da sayıyor. Hem fişi hem e-Faturası olan alışveriş bir kez sayılır. Bir satıcının kategorisini değiştirirseniz o satıcının bütün faturalarına uygulanır. "Tüm Zamanlar" yalnızca fişleri gösterir.
+- **Tahmini Kâr (mobil + web):** Kestiğiniz faturalar ile giderlerin KDV hariç farkı ve üç aylık geçici vergi tahmini. Maaş, kira, SGK gibi kalemler hesapta yoktur; kesin tutarı muhasebeciniz hesaplar.
+- **Ay Kapanışı (mobil + web):** Beyannameden önce yapılacaklar tek listede: bekleyen taslaklar, iki kez kaydedilmiş fişler, hatalı vergi numaraları, gönderilmemiş fişler, alınamayan e-Faturalar.
+- **Muhasebeciye Gönder (mobil + web):** Fişler, fotoğraflar, e-Fatura listeleri ve KDV özeti tek pakette. Fişler siz onaylayınca "gönderildi" olur.
+- **Planlı tarama uygulamayı açmadan çalışıyor:** Planladığınız saatte fişleri sunucu okuyor, bitince telefona bildirim geliyor. Fişler yine siz onaylayınca kaydedilir.
+- **KDV sayfası (mobil + web):** Beyan edilecek ayla açılıyor, sonuç en üstte, son güne kaç gün kaldığı yazıyor, tutarlara dokununca belgeler açılıyor. Telefon ve web aynı ay için aynı KDV'yi gösteriyor.
+- **Telefon:** Ana sayfa kısaldı, grafikler Raporlar'a taşındı, fiş listesi tek ekranda toplandı.
+- **Web'de fiş ekleme:** Birden fazla fotoğraf seçilebilir, sürüklenip bırakılabilir ya da yapıştırılabilir; sırayla okunur. Telefonda onay bekleyen fişler de buradan kaydedilebilir.
+- **Arama:** Fişlerin içindeki ürünler de aranıyor ("toner"). Web'de ⌘K ile sayfa, fiş, firma ve e-Fatura tek kutudan bulunuyor.
+- **Toplu işlemler (mobil + web):** Kategori, İşaretle, Gönderildi ve Sil her yerde aynı.
+- **Düzeltmeler:** Okunamayan fiş tarihi artık sessizce bugünün tarihi olmuyor, uyarı çıkıyor. 2026 fatura sınırını aşan fişlerde hatırlatma var. Web e-Faturalar tablosunda tarihler gün.ay.yıl.
+- Kurulum: dal yayına birleşince "Veritabanı kurulumu" (012) kendiliğinden çalışır. Kurulana kadar planlı tarama eskisi gibi uygulama açılınca başlar.
+
 ## 1.62.0 · Web 1.11.0 — `3903736`
 - **Resmi unvan (mobil + web):** Fiş formunda VKN/TCKN okununca ya da yazılınca, numaranın e-Fatura kaydındaki resmi unvanı altında gösteriliyor. Fişteki firma adı bu unvana benzemiyorsa uyarı çıkıyor; "Firma adı yap" ile resmi unvan tek dokunuşla firma adına yazılıyor. Bilgi QNB hesabınızdan gelir.
 - **Fatura karekodu:** Firmayı daha önce kaydetmediyseniz adı artık resmi kayıttan dolduruluyor. Faturadaki alıcı numarası sizin değilse ya da hiç yazılmamışsa uyarı çıkıyor.
