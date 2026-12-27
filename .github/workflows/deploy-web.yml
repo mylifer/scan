@@ -34,7 +34,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: https://fzhagwcysltvpcgdfrnl.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_7gu66leZ4qgYJPcOpcsh7g_yss8NOyN
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # geri dönüşte kısa commit kodunu çözebilmek için tüm geçmiş
       - name: Geri dönüş sürümüne geç
@@ -48,7 +48,7 @@ jobs:
           echo "EXPO_PUBLIC_APP_VERSION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           # Next.js web: açık sekmeler version.json ile karşılaştırıp yeni sürümü fark eder
           echo "NEXT_PUBLIC_APP_VERSION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -80,7 +80,7 @@ jobs:
       # Önceki yayınların _next/static dosyaları pakete eklenir; 30 günden eski olanlar budanır.
       - name: Önceki Next.js parçalarını geri yükle
         if: hashFiles('web/package.json') != ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .previous-next-static
           key: next-static-${{ github.sha }}
@@ -97,7 +97,7 @@ jobs:
           cp -r web/out/_next/static/. .previous-next-static/
       - name: Next.js parçalarını önbelleğe kaydet
         if: hashFiles('web/package.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .previous-next-static
           key: next-static-${{ github.sha }}
@@ -105,7 +105,7 @@ jobs:
       # Eski Expo Web sürümü için fallback (yalnızca web/ yoksa - eski commit'e geri dönüldüğünde)
       - name: Eski Expo Web parçalarını geri yükle
         if: hashFiles('web/package.json') == ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .previous-chunks
           key: web-chunks-${{ github.sha }}
@@ -125,7 +125,7 @@ jobs:
           cp -n dist/_expo/static/js/web/*.js .previous-chunks/ 2>/dev/null || true
       - name: Eski Expo parçalarını önbelleğe kaydet
         if: hashFiles('web/package.json') == ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .previous-chunks
           key: web-chunks-${{ github.sha }}
@@ -139,7 +139,7 @@ jobs:
           fi
       - name: Sürüm dosyası (uygulama yeni sürümü buradan anlar)
         run: echo "{\"commit\":\"$EXPO_PUBLIC_APP_VERSION\"}" > dist/version.json
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -151,4 +151,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

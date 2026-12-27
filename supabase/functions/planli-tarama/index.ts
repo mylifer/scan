@@ -6,6 +6,8 @@
 // Fişin kendisi burada kaydedilmez; kullanıcı onaylayınca uygulama kaydeder.
 // Yayın: "Supabase fonksiyonunu yayınla" iş akışı (--no-verify-jwt; kimlik doğrulaması burada yapılır).
 
+import { kendiFotografi } from '../_shared/fotograf.ts';
+
 const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -98,9 +100,6 @@ function base64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
-
-/** Hizmet anahtarı bütün klasörleri okuyabilir: yalnızca taslak sahibinin kendi klasöründeki fotoğraf okunur */
-const kendiFotografi = (t: Taslak) => t.image_path.startsWith(`${t.user_id}/`) && !t.image_path.split('/').includes('..');
 
 async function fotograf(path: string): Promise<string> {
   const res = await rest(`/storage/v1/object/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`, { signal: AbortSignal.timeout(15_000) });

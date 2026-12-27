@@ -11,6 +11,7 @@
 // Yayın: "Supabase fonksiyonunu yayınla" iş akışı (--no-verify-jwt; kimlik doğrulaması burada yapılır).
 
 import { fisFaaliyetKurali, temizFaaliyet } from '../_shared/faaliyet.ts';
+import { kendiFotografi } from '../_shared/fotograf.ts';
 import { KALEM_KURALLARI, KALEM_SEMASI, KALEM_SEMASI_FAALIYET, kalemleriAyikla, kalemlerTutarli, kalemSatirlari, kalemToplami } from '../_shared/kalemler.ts';
 
 const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
@@ -252,7 +253,7 @@ async function calistir(opts: { modeller: string[]; adet: number; userId: string
       ozet.neden = 'Kota penceresi bitti';
       break;
     }
-    if (a.kalem_deneme >= MAX_DENEME) {
+    if (a.kalem_deneme >= MAX_DENEME || !kendiFotografi(a)) {
       await durumYaz(a.id, { kalem_durumu: 'okunamadi' });
       ozet.okunamadi += 1;
       continue;

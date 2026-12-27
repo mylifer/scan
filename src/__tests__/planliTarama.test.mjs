@@ -7,7 +7,8 @@ globalThis.Deno = {
   env: { get: (k) => ({ GEMINI_API_KEY: 'g', SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 's' })[k] },
   serve: (h) => { handler = h; },
 };
-await import('../../supabase/functions/planli-tarama/index.ts');
+// Adres değişkenden verilir: Deno dosyası (.ts uzantılı içe aktarmalar) uygulamanın tür denetimine girmesin
+await import(new URL('../../supabase/functions/planli-tarama/index.ts', import.meta.url).href);
 
 const gercekFetch = globalThis.fetch;
 const gercekBekle = globalThis.setTimeout;

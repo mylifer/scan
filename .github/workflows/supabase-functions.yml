@@ -51,7 +51,7 @@ jobs:
             echo "::error::GEMINI_API_KEY secret'ı tanımlı değil."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Gemini anahtarını Supabase'e gizli değer olarak yaz
         run: npx --yes supabase@3.0.0 secrets set --yes --project-ref "$PROJECT_REF" GEMINI_API_KEY="$GEMINI_API_KEY"
       - name: QNB secret'larını denetle (değerleri göstermez)

@@ -55,7 +55,7 @@ jobs:
         if: env.HAS_EXPO != 'true'
         run: echo "EXPO_TOKEN tanımlı değil; iPhone adımları atlanıyor."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_EXPO == 'true'
         with:
           fetch-depth: 0 # geri dönüşte kısa commit kodunu çözebilmek için tüm geçmiş
@@ -68,7 +68,7 @@ jobs:
         if: env.HAS_EXPO == 'true'
         # Uygulamanın altında görünen commit kodu (geri dönüşte eski commit'in kodu)
         run: echo "EXPO_PUBLIC_APP_VERSION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.HAS_EXPO == 'true'
         with:
           node-version: 22
