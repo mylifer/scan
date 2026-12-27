@@ -38,11 +38,14 @@ async function open(browser, opts, urlSuffix = '', viewport = { width: 390, heig
   return { page, backend, errors, close: () => context.close() };
 }
 
-// Ana sayfa varsayılan olarak "Tüm Zamanlar" ile açılır; aylık görünümü sınayan testler önce "Aylık"a geçer
-async function monthly(page) {
-  await page.getByText('Aylık', { exact: true }).first().click();
+// Ana sayfa bu ayla açılır. Fiş listesi, toplu işlemler ve arama "Fişler" ekranında: bu ayın fişleriyle açılır
+async function ayinFisleri(page) {
+  await page.getByText('Dönemin Fişleri', { exact: true }).click();
   await page.waitForTimeout(1200);
 }
+/** Arkadaki ekranlar da DOM'da durur: yalnızca görünen metin */
+const gorunen = (page) => page.evaluate(() => document.body.innerText);
+const ARAMA = 'Firma, ürün, tutar, etiket ya da not ara';
 
 const thisMonth = () => [
   receipt('a', 'MİGROS TİCARET A.Ş.', isoDate(0, 1), 337.3, { image_path: 'u/a.jpg' }),
@@ -67,26 +70,105 @@ const faaliyetEfatura = (kontroller) => (body) => {
 };
 const FAALIYET = '561101 Lokanta faaliyetleri';
 
-test('ana sayfa bu ayın fişlerini ve toplamını gösterir', async (b) => {
+test('ana sayfa: bu ayın toplamı, yapılacaklar ve son eklenen 5 fiş; dönemin fişleri tek listede', async (b) => {
   const { page, errors, close } = await open(b, { receipts: thisMonth() });
-  let text = await page.locator('body').innerText();
-  assert.ok(text.includes('KÖFTECİ YUSUF') && text.includes('ESKİ AY FİRMASI'), 'varsayılan tüm zamanlar: bütün fişler görünmeli');
-  await monthly(page);
-  text = await page.locator('body').innerText();
+  let text = await gorunen(page);
+  assert.ok(text.includes('1.837,30'), 'bu ayın toplamı 1.837,30 olmalı');
+  assert.ok(text.includes('YAPILACAKLAR') && text.includes('4 fiş henüz gönderilmedi') && text.includes('Kapanışı'), text);
+  assert.ok(text.includes('SON EKLENENLER') && text.includes('KÖFTECİ YUSUF'), 'son eklenenler bütün aylardan');
+  assert.ok(!text.includes('ÖNE ÇIKANLAR') && !text.includes('SON 12 AY'), 'grafik ve dökümler Raporlar ekranında');
+  await ayinFisleri(page);
+  text = await gorunen(page);
   assert.ok(text.includes('MİGROS TİCARET A.Ş.') && text.includes('OPET PETROLCÜLÜK A.Ş.'), 'bu ayın fişleri görünmeli');
   assert.ok(!text.includes('KÖFTECİ YUSUF'), 'geçen ayın fişi görünmemeli');
-  assert.ok(text.includes('1.837,30'), 'toplam 1.837,30 olmalı');
+  await page.getByText('Süzgeçleri Temizle').click();
+  await page.waitForTimeout(400);
+  assert.ok((await gorunen(page)).includes('KÖFTECİ YUSUF'), 'süzgeç kalkınca bütün fişler');
   assert.deepEqual(errors, []);
   await close();
 });
 
-test('öne çıkanlar: önceki ayla kategori kıyası', async (b) => {
+test('raporlar: önceki ayla kategori kıyası, kategoriye dokununca giderler süzülür', async (b) => {
   const { page, errors, close } = await open(b, { receipts: thisMonth() });
-  await monthly(page);
-  const text = await page.locator('body').innerText();
+  await page.getByText('Raporlar', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  let text = await gorunen(page);
   assert.ok(text.includes('ÖNE ÇIKANLAR'), 'özet bölümü görünmeli');
   assert.ok(text.includes('Akaryakıt harcaması geçen ay yoktu'), 'yeni kategori söylenmeli');
   assert.ok(!text.includes('En çok harcama'), 'her firmanın tek fişi varken firma cümlesi yok');
+  await page.getByText('Akaryakıt', { exact: true }).last().click();
+  await page.waitForTimeout(1500);
+  text = await gorunen(page);
+  assert.ok(text.includes('1 GİDER · ₺1.500,00'), text);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('giderler: gelen e-Faturalar katılır, aynı alışveriş bir kez sayılır, firmanın kategorisi seçilir', async (b) => {
+  const bugun = isoDate(0, 1);
+  const f = (ettn, unvan, tutar, vkn) => ({ ettn, belgeNo: ettn, tarih: bugun, unvan, vkn, tutar, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv: tutar / 6, matrah: (tutar * 5) / 6 });
+  const efatura = (body) => ({ body: { faturalar: body.yon === 'gelen' && body.baslangic.slice(0, 7) === bugun.slice(0, 7) ? [f('E1', 'KÂĞITÇI A.Ş.', 2400, '1234567890'), f('E2', 'OPET PETROLCÜLÜK A.Ş.', 1500, '')] : [] } });
+  const { page, backend, errors, close } = await open(b, { receipts: thisMonth(), extras: [], tables: { efatura_kategorileri: [] }, efatura });
+  let text = await gorunen(page);
+  // 1.837,30 fiş + 2.400 fatura; OPET faturası fişiyle aynı alışveriş
+  assert.ok(text.includes('₺4.237,30') && text.includes('2 fiş + 1 e-Fatura'), text);
+  await page.getByText('Giderler', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  text = await gorunen(page);
+  assert.ok(text.includes('3 GİDER · ₺4.237,30') && text.includes('bir kez sayıldı'), text);
+  await page.getByText('KÂĞITÇI A.Ş.').last().click();
+  await page.getByText('Kategorisini Değiştir').click();
+  await page.waitForTimeout(400);
+  await page.getByText('Ofis Gideri', { exact: true }).last().click();
+  await page.waitForTimeout(800);
+  assert.deepEqual(backend.db.efatura_kategorileri.map((r) => [r.satici, r.kategori]), [['1234567890', 'ofis gideri']]);
+  assert.ok((await gorunen(page)).includes('e-Fatura · Ofis Gideri'), 'liste hemen güncellenmeli');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('ay kapanışı: bekleyen işler listelenir; tahmini kâr hesaplanır', async (b) => {
+  const ay = isoDate(-1, 10);
+  const efatura = (body) => ({ body: { faturalar: [{ ettn: body.yon + body.baslangic, belgeNo: 'X', tarih: body.baslangic, unvan: 'X', vkn: '1', tutar: body.yon === 'giden' ? 1200 : 600, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv: body.yon === 'giden' ? 200 : 100, matrah: body.yon === 'giden' ? 1000 : 500 }] } });
+  const cift = [receipt('x1', 'ÇİFT FİŞ', ay, 100, { fis_no: '7', vkn: '1' }), receipt('x2', 'ÇİFT FİŞ', ay, 100, { fis_no: '7', vkn: '1' })];
+  const { page, errors, close } = await open(b, { receipts: cift, extras: [], efatura, or: (r) => r }, 'ay-kapanisi');
+  const text = await gorunen(page);
+  assert.ok(/fiş iki kez kaydedilmiş olabilir/.test(text) && text.includes('2 fiş muhasebeciye gönderilmedi') && text.includes('Devreden KDV girilmedi'), text);
+  await page.getByText(/iki kez kaydedilmiş/).click();
+  await page.waitForTimeout(800);
+  assert.equal(await page.getByText('ÇİFT FİŞ').filter({ visible: true }).count(), 2, 'mükerrer olabilecek iki fiş');
+  await page.goto(`${APP}kar`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  const n = new Date().getMonth() + 1;
+  const fisAyi = ay.slice(0, 4) === isoDate(0, 1).slice(0, 4) ? 2 * (100 - 16.67) : 0;
+  const kar = (n * 500 - fisAyi).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  assert.ok((await gorunen(page)).includes(`₺${kar}`), `${kar} bekleniyor`);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('muhasebeciye gönder: seçilenler, e-Faturalar ve KDV özeti tek pakette; işaretleme ancak onayla', async (b) => {
+  const efatura = (body) => ({ body: { faturalar: [{ ettn: body.yon + body.baslangic, belgeNo: 'X', tarih: body.baslangic, unvan: 'X', vkn: '1', tutar: 600, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv: 100, matrah: 500 }] } });
+  const { page, backend, errors, close } = await open(b, { receipts: thisMonth(), extras: [], efatura });
+  await page.getByText('Muhasebeciye Gönder', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  await page.getByText('ESKİ AY FİRMASI').last().click(); // seçimden çıkar
+  const hazirla = async () => {
+    const [d] = await Promise.all([page.waitForEvent('download'), page.getByText('Paketi Hazırla ve Paylaş').click()]);
+    return d;
+  };
+  let d = await hazirla();
+  const donem = isoDate(-1, 1).slice(0, 7);
+  const dosyalar = Object.keys(unzipSync(new Uint8Array(fs.readFileSync(await d.path()))));
+  assert.ok(dosyalar.some((x) => /^Fisler_.*\.xlsx$/.test(x)) && dosyalar.filter((x) => x.startsWith('Fotograflar/')).length === 2, dosyalar.join());
+  for (const x of [`e-Faturalar_Gelen_${donem}.xlsx`, `e-Faturalar_Giden_${donem}.xlsx`, `KDV_Ozeti_${donem}.xlsx`]) assert.ok(dosyalar.includes(x), x);
+  await page.getByText('Henüz Göndermedim').click();
+  await page.waitForTimeout(500);
+  assert.ok(backend.db.receipts.every((r) => !r.muhasebe_gonderildi_at), 'onaysız işaretlenmemeli');
+  d = await hazirla();
+  await page.getByText('Evet, 3 Fişi İşaretle').click();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(backend.db.receipts.filter((r) => !r.muhasebe_gonderildi_at).map((r) => r.id), ['d'], 'yalnızca seçilenler işaretlenmeli');
   assert.deepEqual(errors, []);
   await close();
 });
@@ -94,9 +176,8 @@ test('öne çıkanlar: önceki ayla kategori kıyası', async (b) => {
 test('bildirimden gelen ?ay= bağlantısı o ayın özetini açar', async (b) => {
   const prev = isoDate(-1, 10).slice(0, 7);
   const { page, errors, close } = await open(b, { receipts: thisMonth() }, `?ay=${prev}`);
-  const text = await page.locator('body').innerText();
-  assert.ok(text.includes('KÖFTECİ YUSUF'), 'geçen ayın fişi görünmeli');
-  assert.ok(!text.includes('OPET PETROLCÜLÜK A.Ş.'), 'bu ayın fişi görünmemeli');
+  const text = await gorunen(page);
+  assert.ok(text.includes('₺420,00') && !text.includes('1.837,30'), 'geçen ayın toplamı görünmeli');
   assert.ok(!page.url().includes('ay='), 'parametre temizlenmeli');
   assert.deepEqual(errors, []);
   await close();
@@ -108,26 +189,31 @@ test('hızlı ay geçişinde geç dönen eski istek listeyi ezmez', async (b) =>
     receipts: thisMonth(),
     delay: (url) => (url.searchParams.getAll('tarih').includes(`gte.${lastMonthFrom}`) ? 2500 : 0),
   });
-  await monthly(page);
   await page.getByLabel('Önceki ay').click();
   await page.waitForTimeout(500);
   await page.getByLabel('Önceki ay').click();
   await page.waitForTimeout(3500);
-  const text = await page.locator('body').innerText();
-  assert.ok(text.includes('ESKİ AY FİRMASI'), 'iki ay önceki fiş görünmeli');
-  assert.ok(!text.includes('KÖFTECİ YUSUF'), 'geç dönen geçen ay isteği listeyi ezmemeli');
+  const text = await gorunen(page);
+  assert.ok(text.includes('₺77,00') && !text.includes('Geçen ay ₺77,00'), 'geç dönen geçen ay isteği iki ay önceki toplamı ezmemeli');
   assert.deepEqual(errors, []);
   await close();
 });
 
-test('arama ve tüm zamanlarda arama kısayolu', async (b) => {
-  const { page, close } = await open(b, { receipts: thisMonth() });
-  await monthly(page);
-  await page.getByPlaceholder('Firma, tutar, etiket ya da not ara').fill('köfte');
-  await page.waitForTimeout(400);
-  await page.getByText('Tüm Zamanlarda Ara').click();
+test('arama: firma adı ve fişin içindeki ürünler', async (b) => {
+  const { page, errors, close } = await open(b, { receipts: thisMonth(), tables: { receipt_items: [{ id: 'k', receipt_id: 'b', ad: 'SİYAH TONER 85A' }, { id: 'k2', receipt_id: 'a', ad: 'SÜT' }] } });
+  await page.getByLabel('Fişlerde ara').click();
   await page.waitForTimeout(1200);
-  assert.equal(await page.getByText('KÖFTECİ YUSUF').count(), 1);
+  const ara = page.getByPlaceholder(ARAMA);
+  const firma = (ad) => page.getByText(ad).filter({ visible: true }).count();
+  await ara.fill('köfte');
+  await page.waitForTimeout(400);
+  assert.equal(await firma('KÖFTECİ YUSUF'), 1);
+  assert.equal(await firma('MİGROS TİCARET A.Ş.'), 0);
+  await ara.fill('siyah toner');
+  await page.getByText(/içindeki ürünlerden bulundu: SİYAH TONER 85A/).waitFor({ timeout: 5000 });
+  assert.equal(await firma('OPET PETROLCÜLÜK A.Ş.'), 1, 'ürünü içeren fiş bulunmalı');
+  assert.equal(await firma('KÖFTECİ YUSUF'), 0);
+  assert.deepEqual(errors, []);
   await close();
 });
 
@@ -188,7 +274,9 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   // Ana sayfada etiketle aranabilir (sayfa yeniden açılır; sahte veritabanı korunur)
   await page.goto(APP, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
-  await page.getByPlaceholder('Firma, tutar, etiket ya da not ara').fill('#proje');
+  await page.getByLabel('Fişlerde ara').click();
+  await page.waitForTimeout(1200);
+  await page.getByPlaceholder(ARAMA).fill('#proje');
   await page.waitForTimeout(500);
   assert.ok((await page.getByText('KIRTASİYE DÜNYASI').count()) >= 1, 'etiketle bulunmalı');
   // Not: elle fiş kaydedilip geri dönülünce Expo Router'ın gezinme kuyruğunda React #185 hatası çıkıyor;
@@ -328,6 +416,12 @@ test('KDV: son beyannameden devreden tutar girilir, aradaki ay zincirlenir', asy
   await page.getByRole('tab', { name: /KDV/ }).click();
   await page.waitForTimeout(1500);
   assert.ok((await page.locator('body').innerText()).includes('700,00'), 'devredensiz sonuç 700');
+  // Ekran beyan edilecek ayla açılır; bu testte zincir için bu aya geçilir
+  assert.ok(/Beyanname son günü .* (gün kaldı|bugün son gün)/.test(await page.locator('body').innerText()), 'son güne kalan gün');
+  while (await page.getByLabel('Sonraki ay').last().isEnabled()) {
+    await page.getByLabel('Sonraki ay').last().click();
+    await page.waitForTimeout(800);
+  }
   await page.getByText('Son beyannamenizdeki tutarı ekleyin').click();
   await page.waitForTimeout(800);
   await page.getByLabel('Devreden KDV tutarı').fill('5.000');
@@ -374,7 +468,7 @@ test('faaliyet: ayarlarda yazılır; okunan fiş ve gelen e-Faturalar kendiliği
   assert.ok((await page.locator('body').innerText()).includes('₺260,00'), 'gelen e-Fatura KDV\'si tam sayılmalı');
 
   // Fiş okuma: kısmen etiketi formda görünür, kalem işaretiyle kaydedilir
-  await page.getByRole('tab', { name: /Fişler/ }).click();
+  await page.getByRole('tab', { name: /Ana Sayfa/ }).click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Çoklu', { exact: true }).click()]);
   await chooser.setFiles([path.join(__dirname, 'fixtures', 'fis.jpg')]);
   await page.locator('input[value="kısmen faaliyet dışı"]').waitFor({ timeout: 20_000 });
@@ -382,7 +476,7 @@ test('faaliyet: ayarlarda yazılır; okunan fiş ve gelen e-Faturalar kendiliği
   await page.waitForTimeout(1800);
   assert.deepEqual(backend.db.receipts[0].etiketler, ['kısmen faaliyet dışı']);
   assert.deepEqual(backend.db.receipt_items.map((k) => k.faaliyet_disi), [true, false]);
-  await page.getByText(/^Kısmen faaliyet dışı · .*KDV ₺16,67$/).first().waitFor({ timeout: 10_000 });
+  await page.getByText(/ · Kısmen faaliyet dışı · fiş /).first().waitFor({ timeout: 10_000 });
   await page.getByText('KARMA MAĞAZA').first().click();
   await page.getByText(/Faaliyet dışı görünen 1 kalemin toplamı ₺60,00/).waitFor({ timeout: 10_000 });
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-fis.png`, fullPage: true });
@@ -439,7 +533,7 @@ test('masaüstü pano: kenar menüsü, iki sütun, e-Fatura tablosu sütuna gör
   assert.ok((await page.getByText('MATRAH', { exact: false }).count()) >= 1, 'tablo başlıkları görünmeli');
   const sira = async () => {
     const t = await page.locator('body').innerText();
-    return ['KÜÇÜK LTD.', 'BÜYÜK A.Ş.', 'ORTA A.Ş.'].sort((x, y) => t.indexOf(x) - t.indexOf(y));
+    return ['KÜÇÜK LTD.', 'BÜYÜK A.Ş.', 'ORTA A.Ş.'].sort((x, y) => t.lastIndexOf(x) - t.lastIndexOf(y));
   };
   await page.getByLabel('Tutar sütununa göre sırala').click();
   await page.waitForTimeout(400);
@@ -520,13 +614,14 @@ test('çöp kutusu: silinen fiş Son Silinenler’e gider, fotoğrafı korunur, 
 
 test('toplu düzenleme: seçilen fişlerin kategorisi değişir, toplu silinir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: thisMonth(), schema: 5 });
-  await monthly(page);
+  await ayinFisleri(page);
   await page.getByText('Seç', { exact: true }).click();
   await page.waitForTimeout(300);
-  await page.getByText('MİGROS TİCARET A.Ş.').click();
-  await page.getByText('OPET PETROLCÜLÜK A.Ş.').click();
-  assert.ok((await page.getByText('Sil (2)').count()) === 1, 'seçim sayısı');
-  await page.getByText('Kategori', { exact: true }).last().click();
+  await page.getByText('MİGROS TİCARET A.Ş.').last().click();
+  await page.getByText('OPET PETROLCÜLÜK A.Ş.').last().click();
+  assert.ok((await page.getByText('2 fiş seçildi').count()) === 1, 'seçim sayısı');
+  assert.deepEqual(await Promise.all(['Kategori', 'İşaretle', 'Gönderildi', 'Sil'].map((ad) => page.getByRole('button', { name: ad, exact: true }).count())), [1, 1, 1, 1], 'dört toplu işlem');
+  await page.getByRole('button', { name: 'Kategori', exact: true }).click();
   await page.waitForTimeout(300);
   await page.getByText('Ofis Gideri', { exact: true }).last().click();
   await page.waitForTimeout(1500);
@@ -536,8 +631,8 @@ test('toplu düzenleme: seçilen fişlerin kategorisi değişir, toplu silinir',
 
   await page.getByText('Seç', { exact: true }).click();
   await page.waitForTimeout(300);
-  await page.getByText('Tümünü Seç').click();
-  await page.getByText('Sil (2)').click();
+  await page.getByText('Tümünü Seç (2)').click();
+  await page.getByRole('button', { name: 'Sil', exact: true }).last().click();
   await page.waitForTimeout(300);
   await page.getByText('2 Fişi Sil').click();
   await page.waitForTimeout(2000);
@@ -587,10 +682,11 @@ test('mobil: kaydırarak silme onay ister, vazgeçince fiş kalır', async (b) =
   await page.goto(APP, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   const close = () => context.close();
+  await ayinFisleri(page);
   const cdp = await context.newCDPSession(page);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const swipeOpen = async () => {
-    const row = page.getByText('MİGROS TİCARET A.Ş.').first();
+    const row = page.getByText('MİGROS TİCARET A.Ş.').last();
     await row.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     const box = await row.boundingBox();
@@ -634,28 +730,28 @@ test('masaüstü fiş tablosu: çöp kutusu kurulu değilse kalıcı silme uyar�
 test('muhasebeciye gönderildi: toplu ve tek tek işaretlenir, dışa aktarımda hariç tutulur', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: thisMonth() });
   const monthIds = backend.db.receipts.filter((r) => r.tarih.slice(0, 7) === isoDate(0, 1).slice(0, 7)).map((r) => r.id);
-  await monthly(page);
+  await ayinFisleri(page);
   await page.getByText('Seç', { exact: true }).click();
   await page.waitForTimeout(300);
-  await page.getByText('Tümünü Seç').click();
-  await page.getByText('Gönderildi', { exact: true }).click();
+  await page.getByText(`Tümünü Seç (${monthIds.length})`).click();
+  await page.getByRole('button', { name: 'Gönderildi', exact: true }).click();
   await page.waitForTimeout(300);
   await page.getByText(`Muhasebeciye Gönderildi (${monthIds.length})`).click();
   await page.waitForTimeout(1500);
   const sent = backend.db.receipts.filter((r) => monthIds.includes(r.id));
   assert.ok(sent.every((r) => r.muhasebe_gonderildi_at), 'bu ayın fişleri işaretlenmeli');
   assert.ok(backend.db.receipts.filter((r) => !monthIds.includes(r.id)).every((r) => !r.muhasebe_gonderildi_at), 'diğer aylara dokunulmamalı');
-  // Dışa aktarım: varsayılan olarak gönderilenler hariç → aktarılacak fiş kalmaz
+  // Dışa aktarım (Raporlar): varsayılan olarak gönderilenler hariç → aktarılacak fiş kalmaz
+  await page.goBack();
+  await page.waitForTimeout(1000);
+  await page.getByText('Raporlar', { exact: true }).click();
+  await page.waitForTimeout(1500);
   assert.ok((await page.getByText('Gönderilenleri Hariç Tut').count()) >= 1, 'hariç tut anahtarı görünmeli');
   assert.ok((await page.getByText('bütün fişleri', { exact: false }).count()) >= 1, 'hepsi gönderildi uyarısı');
-  // Gönderilmemiş filtresi
-  await page.getByLabel('Yalnızca gönderilmemişler').click();
-  await page.waitForTimeout(400);
-  assert.ok((await page.getByText('Eşleşen fiş yok').count()) >= 1, 'filtrede gönderilmemiş fiş yok');
-  await page.getByLabel('Yalnızca gönderilmemişler').click();
-  await page.waitForTimeout(400);
+  await page.goBack();
+  await page.waitForTimeout(1000);
   // Tek fişin işaretini detaydan kaldır
-  await page.getByText('MİGROS TİCARET A.Ş.').first().click();
+  await page.getByText('MİGROS TİCARET A.Ş.').last().click();
   await page.waitForTimeout(1200);
   await page.getByLabel('Muhasebeciye gönderildi', { exact: true }).click();
   await page.waitForTimeout(1200);
@@ -681,7 +777,7 @@ test('fiş işareti: detaydan ve toplu konur, etiketler korunur, süzülür', as
   await page.getByText('Seç', { exact: true }).last().click();
   await page.waitForTimeout(300);
   await page.getByText(`Tümünü Seç (${backend.db.receipts.length})`).click();
-  await page.getByText('İşaretle', { exact: true }).click();
+  await page.getByRole('button', { name: 'İşaretle', exact: true }).click();
   await page.waitForTimeout(300);
   await page.getByText(`Faaliyet dışı (${backend.db.receipts.length})`).click();
   await page.waitForTimeout(1500);
@@ -706,7 +802,7 @@ test('tüm fişler: hepsi seçilip muhasebeciye gönderildi olarak işaretlenir'
   await page.waitForTimeout(300);
   await page.getByText(`Tümünü Seç (${backend.db.receipts.length})`).click();
   await page.waitForTimeout(300);
-  await page.getByText(`Gönderildi (${backend.db.receipts.length})`).click();
+  await page.getByRole('button', { name: 'Gönderildi', exact: true }).click();
   await page.waitForTimeout(300);
   await page.getByText(`Muhasebeciye Gönderildi (${backend.db.receipts.length})`).click();
   await page.waitForTimeout(1500);
@@ -740,13 +836,15 @@ test('tüm fişler, firmalar ve firma detayı', async (b) => {
   let text = await page.locator('body').innerText();
   for (const f of ['MİGROS TİCARET A.Ş.', 'OPET PETROLCÜLÜK A.Ş.', 'KÖFTECİ YUSUF', 'ESKİ AY FİRMASI']) assert.ok(text.includes(f), `${f} görünmeli`);
   assert.ok(text.includes('2.407,00'), 'tüm zamanların toplamı');
-  await page.getByPlaceholder('Firma, tutar, etiket ya da not ara').last().fill('köfteci');
+  await page.getByPlaceholder(ARAMA).last().fill('köfteci');
   await page.waitForTimeout(300);
   text = await page.locator('body').innerText();
   assert.ok(text.includes('KÖFTECİ YUSUF') && !text.includes('OPET PETROLCÜLÜK A.Ş.'), 'arama süzmeli');
   await page.goBack();
   await page.waitForTimeout(800);
 
+  await page.getByText('Raporlar', { exact: true }).click();
+  await page.waitForTimeout(1200);
   await page.getByText('Firmalar', { exact: true }).click();
   await page.waitForTimeout(1200);
   text = await page.locator('body').innerText();
@@ -775,12 +873,14 @@ test('son eklenenler: eklenme sırasına göre (fiş tarihine göre değil)', as
   const { page, errors, close } = await open(b, {
     receipts: [...thisMonth(), receipt('late', 'GEÇ GİRİLEN ESKİ FİŞ', isoDate(-2, 3), 99, { created_at: new Date().toISOString() })],
   });
-  await page.getByText('Son Eklenenler', { exact: true }).click();
-  await page.waitForTimeout(1200);
   const rows = await page.getByRole('button', { name: /· fiş / }).allInnerTexts();
   assert.ok(rows[0].includes('GEÇ GİRİLEN ESKİ FİŞ'), `ilk satır en son eklenen olmalı: ${rows[0]}`);
   assert.ok(rows[0].includes('Bugün'), rows[0]);
   assert.equal(rows.length, 5);
+  await page.getByText('Tüm Fişler', { exact: true }).click();
+  await page.waitForTimeout(1200);
+  const text = await gorunen(page);
+  assert.ok(text.includes('Son Eklenen') && text.indexOf('GEÇ GİRİLEN') < text.indexOf('MİGROS'), 'tam liste de eklenme sırasında açılır');
   assert.deepEqual(errors, []);
   await close();
 });
@@ -803,6 +903,8 @@ test('çoklu: galeriden birden fazla fiş seçilir, okunur ve sırayla kaydedili
 
 test('muhasebe paketi geçerli bir ZIP üretir (Excel + fotoğraflar)', async (b) => {
   const { page, errors, close } = await open(b, { receipts: thisMonth() });
+  await page.getByText('Raporlar', { exact: true }).click();
+  await page.waitForTimeout(1500);
   const row = page.getByText('Muhasebe Paketi (ZIP)');
   await row.scrollIntoViewIfNeeded();
   const [download] = await Promise.all([page.waitForEvent('download'), row.click()]);

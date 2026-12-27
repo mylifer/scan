@@ -156,7 +156,7 @@ export default function GonderScreen() {
           </ListSection>
         ) : null}
         <ListSection header="Pakete Eklenecekler" footer={`${donemAciklamasi(bugun.slice(0, 7))} Paket tek bir ZIP dosyasıdır: Excel listesi ve fiş fotoğrafları içindedir.`}>
-          <ListRow title={`${o.adet} fiş`} subtitle={`${formatTL(o.toplam)} · KDV ${formatTL(o.kdv)}${o.fotografsiz ? ` · ${o.fotografsiz} fişin fotoğrafı yok` : ''}`} icon={{ sf: 'doc.text.fill', ion: 'document-text', color: theme.blue }} />
+          <ListRow cokSatir title={`${o.adet} fiş`} subtitle={`${formatTL(o.toplam)} · KDV ${formatTL(o.kdv)}${o.fotografsiz ? ` · ${o.fotografsiz} fişin fotoğrafı yok` : ''}`} icon={{ sf: 'doc.text.fill', ion: 'document-text', color: theme.blue }} />
           <ListRow
             title="e-Fatura Listeleri"
             subtitle={`${ayAdiYil(donem)}, gelen ve giden`}

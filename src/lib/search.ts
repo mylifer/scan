@@ -63,3 +63,15 @@ export function learnedCategoryFor<K extends string>(rows: { firma_adi: string; 
   if (!key) return null;
   return rows.find((r) => firmKey(r.firma_adi) === key)?.kategori ?? null;
 }
+
+/** Okunan fişe, aynı firmanın önceki fişinde kullanıcının seçtiği kategoriyi uygular (yapay zekâ tahmini yerine) */
+export function kategoriyiUygula<K extends string, D extends { firmaAdi: string; kategori: K; eminOlunmayanlar?: string[] }>(
+  data: D,
+  rows: { firma_adi: string; kategori: K }[],
+): { data: D; learned: boolean } {
+  const kategori = learnedCategoryFor(rows, data.firmaAdi);
+  if (!kategori || kategori === data.kategori) return { data, learned: false };
+  // Kategori artık kullanıcının önceki seçiminden geliyor: "emin değilim" işareti kalkar
+  const eminOlunmayanlar = data.eminOlunmayanlar?.filter((f) => f !== 'kategori');
+  return { data: { ...data, kategori, eminOlunmayanlar: eminOlunmayanlar?.length ? eminOlunmayanlar : undefined }, learned: true };
+}

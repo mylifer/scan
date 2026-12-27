@@ -37,7 +37,7 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen
         name="(fisler)"
-        options={{ title: 'Fişler', tabBarIcon: ({ color }) => <Icon sf="doc.text.fill" ion="receipt-outline" size={24} color={color} /> }}
+        options={{ title: 'Ana Sayfa', tabBarIcon: ({ color }) => <Icon sf="house.fill" ion="home-outline" size={24} color={color} /> }}
       />
       <Tabs.Screen
         name="efatura"

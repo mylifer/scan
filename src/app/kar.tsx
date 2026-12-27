@@ -87,7 +87,7 @@ export default function KarScreen() {
                 valueColor={c.vergi ? theme.label : undefined}
               />
             ))}
-            {ceyrekler.length ? <ListRow title="Yıl içindeki toplam geçici vergi" value={formatTL(vergi)} valueColor={theme.label} /> : null}
+            {ceyrekler.length ? <ListRow title="Yıl Toplamı" value={formatTL(vergi)} valueColor={theme.label} /> : null}
           </ListSection>
           {k.faaliyetDisi.adet ? (
             <ListSection footer={`"Faaliyet dışı" işaretli ${k.faaliyetDisi.adet} fiş (${formatTL(k.faaliyetDisi.tutar)}) gidere dahil. Muhasebeciniz bunları gider yazmazsa kâr o kadar artar.`}>{null}</ListSection>
@@ -97,6 +97,7 @@ export default function KarScreen() {
               <ListRow
                 key={a.ay}
                 title={ayAdiYil(a.ay)}
+                cokSatir
                 subtitle={`Gelir ${formatTL(a.gelir)} · Gider ${formatTL(a.gider)}`}
                 value={a.kar < 0 ? `−${formatTL(-a.kar)}` : formatTL(a.kar)}
                 valueColor={a.kar < 0 ? theme.red : theme.label}

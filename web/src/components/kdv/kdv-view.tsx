@@ -1,13 +1,13 @@
 "use client";
 
 import { ayFarki, beyanDonemi, beyanDurumu } from "@shared/lib/beyan";
-import { ayAdiYil, aySonucu, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from "@shared/lib/devredenKdv";
+import { ayAdiYil, devredenHesapla, devredenNotu, type DevredenSonuc, netSonuc } from "@shared/lib/devredenKdv";
 import { isaretNotlari } from "@shared/lib/fisIsareti";
 import { formatTL } from "@shared/lib/format";
 import { haricKumesi, haricNotu } from "@shared/lib/haricFaturalar";
 import { ayEkle, devredenFisAylari, kdvAyAyrintisi } from "@shared/lib/kdvAy";
 import { faturaListesi, fisListesi, type KdvListe, SAYILMAYAN } from "@shared/lib/kdvListe";
-import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir, QNB_TIMEOUT_MS } from "@shared/lib/kdvYukle";
+import { FIS_TIMEOUT_MS, kdvVerileriniGetir, oncekiGelenleriGetir } from "@shared/lib/kdvYukle";
 import { faturaIsaretNotu } from "@shared/services/efatura/faturaIsaretleri";
 import { withTimeout } from "@shared/lib/retry";
 import { todayIso } from "@shared/lib/taxCalendar";
@@ -29,40 +29,14 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Chip, Link, Skeleton, Spinner, toast } from "@heroui/react";
 import { PageHeader } from "@/components/layout/page-header";
-import { fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
+import { ayOffset, fetchDonemFaturalar, getMonthBounds, readPersistedDonem, type EFatura } from "@/lib/efatura";
 import { faturaIsaretDeposu, useFaturaIsaretleri } from "@/lib/fatura-isaretleri";
 import { saveHaric } from "@/lib/haric";
+import { ayKdvSonucu, kayitliGelen } from "@/lib/kdv-donemi";
 import { listReceiptsForKdv } from "@/lib/receipts";
 import { useUserExtras } from "@/lib/user-extras";
 import { DevredenDialog } from "./devreden-dialog";
 import { KdvListeDialog } from "./kdv-liste-dialog";
-
-/** "2026-09" ayının bu aya göre offset'i (getMonthBounds / önbellek anahtarları offset ile çalışır) */
-function ayOffset(ay: string): number {
-  const simdi = getMonthBounds(0).baslangic.slice(0, 7);
-  const [y1, m1] = ay.split("-").map(Number);
-  const [y2, m2] = simdi.split("-").map(Number);
-  return (y1! - y2!) * 12 + (m1! - m2!);
-}
-
-/** Devreden fişlerin aylarının tarayıcıda kayıtlı gelen e-Faturaları */
-function kayitliOnceki(ay: string): EFatura[] | null {
-  return readPersistedDonem("gelen", ayOffset(ay))?.data.faturalar ?? null;
-}
-
-/** Bir ayın devredensiz KDV sonucu (devreden KDV zinciri için); e-Faturaları alınamıyorsa null */
-function ayKdvSonucu(ay: string, haric: ReadonlySet<string>): Promise<number | null> {
-  return aySonucu(ay, {
-    fisler: (a) => withTimeout(listReceiptsForKdv({ from: `${a}-01`, to: `${ayEkle(a, 1)}-01` }), FIS_TIMEOUT_MS, "Fiş sorgusu"),
-    donem: async (yon, a) => {
-      try {
-        return (await withTimeout(fetchDonemFaturalar(yon, ayOffset(a)), QNB_TIMEOUT_MS, "QNB")).faturalar;
-      } catch {
-        return readPersistedDonem(yon, ayOffset(a))?.data.faturalar ?? null;
-      }
-    },
-  }, haric);
-}
 
 export function KdvView() {
   // Beyan edilecek ayla açılır (genellikle geçen ay); bu ay henüz tamamlanmadı
@@ -119,7 +93,7 @@ export function KdvView() {
         gelen: kGelen?.data.faturalar ?? [],
         giden: kGiden?.data.faturalar ?? [],
         fisler,
-        oncekiGelen: oncekiAylar.flatMap((m) => kayitliOnceki(m) ?? []),
+        oncekiGelen: oncekiAylar.flatMap((m) => kayitliGelen(m) ?? []),
         error: null,
         qnb: { durum: "yukleniyor", at: kayitliAt },
       });
@@ -131,7 +105,7 @@ export function KdvView() {
         }),
         oncekiGelenleriGetir(oncekiAylar, {
           getir: (m) => fetchDonemFaturalar("gelen", ayOffset(m)),
-          kayitli: kayitliOnceki,
+          kayitli: kayitliGelen,
         }),
       ]);
       if (iptal()) return;

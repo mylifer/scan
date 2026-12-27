@@ -6,7 +6,7 @@ import { receiptImageName, round2, trDateToIso } from '../../lib/format';
 import { type FisIsareti, isaretGruplari } from '../../lib/fisIsareti';
 import { duplicateLevel } from '../../lib/receiptExtras';
 import { type PeriodSummary, summarizeReceipts } from '../../lib/summary';
-import { learnedCategoryFor } from '../../lib/search';
+import { kategoriyiUygula } from '../../lib/search';
 import { buildMonthlySeries, type MonthPoint } from '../../lib/trend';
 import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from '../../lib/kdvAy';
 import type { Kategori, ReceiptData, ReceiptRecord } from '../../types/receipt';
@@ -226,11 +226,7 @@ export async function applyLearnedCategory(data: ReceiptData): Promise<{ data: R
   try {
     const rows = await recentFirmCategories();
     if (!rows) return { data, learned: false };
-    const kategori = learnedCategoryFor(rows, data.firmaAdi);
-    if (!kategori || kategori === data.kategori) return { data, learned: false };
-    // Kategori artık kullanıcının önceki seçiminden geliyor: "emin değilim" işareti kalkar
-    const eminOlunmayanlar = data.eminOlunmayanlar?.filter((f) => f !== 'kategori');
-    return { data: { ...data, kategori, eminOlunmayanlar: eminOlunmayanlar?.length ? eminOlunmayanlar : undefined }, learned: true };
+    return kategoriyiUygula(data, rows);
   } catch {
     return { data, learned: false };
   }

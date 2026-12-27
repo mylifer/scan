@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Percent, PiggyBank, Receipt, Settings } from "lucide-react";
+import { FileText, Percent, ShoppingCart, Receipt, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ const MOBILE_ITEMS = [
   { href: "/fisler", label: "Fişler", icon: Receipt },
   { href: "/efaturalar", label: "e-Fatura", icon: FileText },
   { href: "/kdv", label: "KDV", icon: Percent },
-  { href: "/butce", label: "Bütçe", icon: PiggyBank },
+  { href: "/giderler", label: "Giderler", icon: ShoppingCart },
   { href: "/ayarlar", label: "Ayarlar", icon: Settings },
 ];
 

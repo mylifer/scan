@@ -107,30 +107,6 @@ function AnaSayfa() {
           <>
             <SummaryCard {...ozet.kart} budget={period.mode === 'month' ? budget : null} onBudgetPress={() => router.push('/budget')} />
 
-            <ListSection>
-              <ListRow
-                title="Dönemin Fişleri"
-                value={String(s?.fisSayisi ?? 0)}
-                icon={{ sf: 'doc.text.fill', ion: 'document-text', color: theme.blue }}
-                chevron
-                onPress={() => router.push({ pathname: '/receipts', params: { donem } })}
-              />
-              <ListRow
-                title="Giderler"
-                subtitle="Fişler ve gelen e-Faturalar birlikte"
-                icon={{ sf: 'cart.fill', ion: 'cart', color: theme.green }}
-                chevron
-                onPress={() => router.push({ pathname: '/giderler', params: { donem } })}
-              />
-              <ListRow
-                title="Raporlar"
-                subtitle="Grafik, kategoriler, tahmini kâr, dışa aktarma"
-                icon={{ sf: 'chart.bar.fill', ion: 'bar-chart', color: theme.indigo }}
-                chevron
-                onPress={() => router.push({ pathname: '/raporlar', params: { donem } })}
-              />
-            </ListSection>
-
             <ListSection header="Yapılacaklar">
               {drafts.length > 0 || processor.running ? (
                 <ListRow
@@ -157,6 +133,30 @@ function AnaSayfa() {
                 subtitle={`KDV beyannamesi: ${beyan.kalan === 0 ? 'bugün son gün' : `${beyan.kalan} gün kaldı`}`}
                 chevron
                 onPress={() => router.push('/ay-kapanisi')}
+              />
+            </ListSection>
+
+            <ListSection>
+              <ListRow
+                title="Dönemin Fişleri"
+                value={String(s?.fisSayisi ?? 0)}
+                icon={{ sf: 'doc.text.fill', ion: 'document-text', color: theme.blue }}
+                chevron
+                onPress={() => router.push({ pathname: '/receipts', params: { donem } })}
+              />
+              <ListRow
+                title="Giderler"
+                subtitle="Fişler ve gelen e-Faturalar birlikte"
+                icon={{ sf: 'cart.fill', ion: 'cart', color: theme.green }}
+                chevron
+                onPress={() => router.push({ pathname: '/giderler', params: { donem } })}
+              />
+              <ListRow
+                title="Raporlar"
+                subtitle="Grafik, kategoriler, tahmini kâr, dışa aktarma"
+                icon={{ sf: 'chart.bar.fill', ion: 'bar-chart', color: theme.indigo }}
+                chevron
+                onPress={() => router.push({ pathname: '/raporlar', params: { donem } })}
               />
             </ListSection>
 

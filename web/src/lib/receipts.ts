@@ -3,8 +3,9 @@ import { ayEkle, fisAyaAitMi, kdvFisFiltresi, simdikiIstanbulAyi } from "@shared
 import { setCustomCategories } from "@shared/lib/categories";
 import { type FisIsareti, isaretGruplari } from "@shared/lib/fisIsareti";
 import { duplicateLevel } from "@shared/lib/receiptExtras";
+import { kategoriyiUygula } from "@shared/lib/search";
 import { chunks, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from "@shared/services/supabase/receiptRows";
-import type { ReceiptData, ReceiptRecord } from "@shared/types/receipt";
+import type { Kategori, ReceiptData, ReceiptRecord } from "@shared/types/receipt";
 import { supabase } from "@/lib/supabase";
 
 /*
@@ -202,6 +203,27 @@ export async function deleteReceipt(id: string): Promise<"trash" | "deleted"> {
   if (error) throw new Error(`Silinemedi: ${error.message}`);
   if (current.image_path) await supabase.storage.from(RECEIPT_IMAGES_BUCKET).remove([current.image_path]);
   return "deleted";
+}
+
+/** Seçilen fişlerin kategorisini değiştirir. @returns değişen fiş sayısı */
+export async function updateReceiptsCategory(ids: string[], kategori: Kategori): Promise<number> {
+  let changed = 0;
+  for (const part of chunks(ids)) {
+    const { data, error } = await supabase.from(TABLE).update({ kategori }).in("id", part).select("id");
+    if (error) throw new Error(`Kategori değiştirilemedi: ${error.message}`);
+    changed += data?.length ?? 0;
+  }
+  return changed;
+}
+
+/** Bu firmanın önceki fişinde seçilen kategoriyi kullanır; alınamazsa okunan kategori kalır */
+export async function applyLearnedCategory(data: ReceiptData): Promise<ReceiptData> {
+  try {
+    const { data: rows, error } = await supabase.from(TABLE).select("firma_adi,kategori").order("tarih", { ascending: false }).limit(500);
+    return error ? data : kategoriyiUygula(data, (rows ?? []) as { firma_adi: string; kategori: Kategori }[]).data;
+  } catch {
+    return data;
+  }
 }
 
 /** Muhasebeciye gönderildi işareti (`sent` false: kaldırır). @returns değişen fiş sayısı */

@@ -3,59 +3,31 @@
 import { categoryLabel } from "@shared/lib/categories";
 import { formatTL, monthRange, parseAmount } from "@shared/lib/format";
 import { budgetStatus } from "@shared/lib/budgetMath";
-import type { ReceiptRecord } from "@shared/types/receipt";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Edit2,
-  PieChart,
-  Save,
-  Wallet,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Button, Card, Chip, Input, Skeleton, Table, toast } from "@heroui/react";
+import { giderKategorileri, giderNotu } from "@shared/lib/giderler";
+import { Edit2, Save, Wallet } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { Alert, Button, Card, Chip, Input, ProgressBar, Skeleton, Table, toast } from "@heroui/react";
+import { DonemSecici, TutarKarti } from "@/components/layout/donem-secici";
 import { PageHeader } from "@/components/layout/page-header";
 import { CategoryBadge } from "@/components/category-badge";
+import { useGiderler } from "@/hooks/use-giderler";
 import { setMonthlyBudget, useMonthlyBudget } from "@/lib/budget";
-import { listReceipts } from "@/lib/receipts";
 
 export function BudgetView() {
+  const router = useRouter();
   const [offset, setOffset] = useState(0);
   const monthlyBudget = useMonthlyBudget();
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetValue, setBudgetValue] = useState("");
 
-  const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-
   const monthInfo = useMemo(() => monthRange(offset), [offset]);
-
-  // Fişleri çek
-  useEffect(() => {
-    let cancelled = false;
-
-    void listReceipts({ from: monthInfo.from, to: monthInfo.to })
-      .then((rows) => {
-        if (!cancelled) setReceipts(rows);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          toast.danger(err instanceof Error ? err.message : "Fişler yüklenemedi.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [monthInfo.from, monthInfo.to]);
-
-  // Harcama toplamı
-  const totalSpent = useMemo(() => {
-    return receipts.reduce((acc, r) => acc + r.toplam_tutar, 0);
-  }, [receipts]);
+  // Harcama: fişler + gelen e-Faturalar (aynı alışveriş bir kez)
+  const { liste, hata, eksik, yukleniyor } = useGiderler(monthInfo);
+  const loading = !liste && !hata;
+  const totalSpent = liste?.toplam ?? 0;
+  const not = liste ? giderNotu(liste, eksik) : null;
+  const belgeler = liste ? `${liste.fisAdet} fiş + ${liste.faturaAdet} e-Fatura` : "—";
 
   // Bütçe durumu
   const status = useMemo(() => {
@@ -63,25 +35,10 @@ export function BudgetView() {
   }, [totalSpent, monthlyBudget]);
 
   // Kategori bazında dağılım
-  const categoryBreakdown = useMemo(() => {
-    const map = new Map<string, { total: number; count: number }>();
-    for (const r of receipts) {
-      const cur = map.get(r.kategori) ?? { total: 0, count: 0 };
-      map.set(r.kategori, {
-        total: cur.total + r.toplam_tutar,
-        count: cur.count + 1,
-      });
-    }
-    return Array.from(map.entries())
-      .map(([kategori, val]) => ({
-        kategori,
-        label: categoryLabel(kategori),
-        total: val.total,
-        count: val.count,
-        percent: totalSpent > 0 ? (val.total / totalSpent) * 100 : 0,
-      }))
-      .sort((a, b) => b.total - a.total);
-  }, [receipts, totalSpent]);
+  const categoryBreakdown = useMemo(
+    () => giderKategorileri(liste?.giderler ?? []).map((k) => ({ ...k, percent: totalSpent > 0 ? (k.toplam / totalSpent) * 100 : 0 })),
+    [liste, totalSpent],
+  );
 
   const handleSaveBudget = (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,8 +53,6 @@ export function BudgetView() {
     setEditingBudget(false);
   };
 
-  const percentUsed = Math.min(Math.round(status.ratio * 100), 100);
-
   return (
     <div className="space-y-6">
       {/* Başlık ve Ay Seçici */}
@@ -107,35 +62,17 @@ export function BudgetView() {
           description="Aylık harcama hedefinizi belirleyin ve harcamalarınızı kategori bazında takip edin."
         />
 
-        <div className="flex items-center gap-1.5 rounded-lg border bg-surface px-2 py-1 shadow-xs">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm" isIconOnly
-            onPress={() => {
-              setLoading(true);
-              setOffset((o) => o - 1);
-            }}
-            aria-label="Önceki ay"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <span className="min-w-28 text-center text-sm font-semibold">{monthInfo.label}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm" isIconOnly
-            isDisabled={offset >= 0}
-            onPress={() => {
-              setLoading(true);
-              setOffset((o) => o + 1);
-            }}
-            aria-label="Sonraki ay"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
+        <DonemSecici baslik={monthInfo.label} geri={() => setOffset((o) => o - 1)} ileri={offset < 0 ? () => setOffset((o) => o + 1) : undefined} />
       </div>
+
+      {hata || yukleniyor || not ? (
+        <Alert status={hata ? "danger" : eksik ? "warning" : "default"}>
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description>{[hata ?? "", yukleniyor ? "e-Faturalar yükleniyor; toplam değişebilir." : "", not ?? ""].filter(Boolean).join(" ")}</Alert.Description>
+          </Alert.Content>
+        </Alert>
+      ) : null}
 
       {/* Ana Bütçe İlerleme Kartı */}
       <Card>
@@ -211,19 +148,15 @@ export function BudgetView() {
                 </span>
               </div>
 
-              {/* Progress Bar */}
-              <div className="h-3 w-full overflow-hidden rounded-full bg-default">
-                <div
-                  className={`h-full transition-all duration-500 ${
-                    status.level === "over"
-                      ? "bg-danger"
-                      : status.level === "warning"
-                        ? "bg-amber-500"
-                        : "bg-accent"
-                  }`}
-                  style={{ width: `${percentUsed}%` }}
-                />
-              </div>
+              <ProgressBar
+                aria-label="Bütçenin kullanılan kısmı"
+                color={status.level === "over" ? "danger" : status.level === "warning" ? "warning" : "accent"}
+                value={Math.min(status.ratio * 100, 100)}
+              >
+                <ProgressBar.Track>
+                  <ProgressBar.Fill />
+                </ProgressBar.Track>
+              </ProgressBar>
 
               <div className="flex justify-between text-xs text-muted">
                 {status.remaining > 0 ? (
@@ -235,7 +168,7 @@ export function BudgetView() {
                     Aşılan Tutar: {formatTL(status.over)}
                   </span>
                 )}
-                <span>{receipts.length} adet fiş</span>
+                <span>{belgeler}</span>
               </div>
             </div>
           ) : (
@@ -243,97 +176,51 @@ export function BudgetView() {
               Henüz bir aylık bütçe belirlemediniz. &quot;Bütçe Belirle&quot; butonuna tıklayarak aylık gider hedefinizi girebilirsiniz.
             </div>
           )}
-
-          {/* İstatistik Kutucukları */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border bg-surface p-4">
-              <p className="text-xs text-muted">Toplam Harcama</p>
-              <p className="text-2xl font-bold tabular-nums text-foreground">
-                {loading ? <Skeleton className="h-7 w-28" /> : `${formatTL(totalSpent)}`}
-              </p>
-            </div>
-            <div className="rounded-lg border bg-surface p-4">
-              <p className="text-xs text-muted">Fiş Sayısı</p>
-              <p className="text-2xl font-bold tabular-nums text-foreground">
-                {loading ? <Skeleton className="h-7 w-16" /> : `${receipts.length} adet`}
-              </p>
-            </div>
-            <div className="rounded-lg border bg-surface p-4">
-              <p className="text-xs text-muted">Ortalama Fiş Tutarı</p>
-              <p className="text-2xl font-bold tabular-nums text-foreground">
-                {loading ? (
-                  <Skeleton className="h-7 w-24" />
-                ) : receipts.length > 0 ? (
-                  `${formatTL(totalSpent / receipts.length)}`
-                ) : (
-                  "—"
-                )}
-              </p>
-            </div>
-          </div>
         </Card.Content>
       </Card>
 
-      {/* Kategori Dağılımı Tablosu */}
-      <Card>
-        <Card.Header>
-          <div className="flex items-center gap-2">
-            <PieChart className="size-4 text-accent" />
-            <Card.Title>Kategori Bazında Harcamalar</Card.Title>
-          </div>
-          <Card.Description>Bu dönemdeki harcamalarınızın kategorilere göre dökümü</Card.Description>
-        </Card.Header>
-        <Card.Content>
-          <Table>
-            <Table.ScrollContainer>
-              <Table.Content aria-label="Kategori harcama dağılımı" className="min-w-[500px]">
-                <Table.Header>
-                  <Table.Column isRowHeader>Kategori</Table.Column>
-                  <Table.Column className="w-28 text-right">Fiş Sayısı</Table.Column>
-                  <Table.Column className="w-40 text-right">Toplam Harcama</Table.Column>
-                  <Table.Column className="w-48">Harcama Payı</Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {categoryBreakdown.map((item) => (
-                    <Table.Row key={item.kategori} id={item.kategori}>
-                      <Table.Cell>
-                        <CategoryBadge category={item.kategori} />
-                      </Table.Cell>
-                      <Table.Cell className="text-right tabular-nums text-muted">
-                        {item.count} adet
-                      </Table.Cell>
-                      <Table.Cell className="text-right font-semibold tabular-nums text-foreground">
-                        {formatTL(item.total)}
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className="flex items-center gap-2">
-                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-default">
-                            <div
-                              className="h-full bg-accent"
-                              style={{ width: `${Math.round(item.percent)}%` }}
-                            />
-                          </div>
-                          <span className="w-10 text-right text-xs tabular-nums text-muted">
-                            %{Math.round(item.percent)}
-                          </span>
-                        </div>
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <TutarKarti baslik="Toplam Gider" tutar={loading ? <Skeleton className="h-8 w-32" /> : formatTL(totalSpent)} />
+        <TutarKarti baslik="Belgeler" tutar={loading ? <Skeleton className="h-8 w-32" /> : belgeler} />
+        <TutarKarti baslik="Ortalama Gider" tutar={loading ? <Skeleton className="h-8 w-32" /> : liste?.giderler.length ? formatTL(totalSpent / liste.giderler.length) : "—"} />
+      </div>
 
-                  {!loading && categoryBreakdown.length === 0 && (
-                    <Table.Row>
-                      <Table.Cell colSpan={4} className="text-center text-sm text-muted">
-                        Bu ay henüz kayıtlı fiş bulunmuyor.
-                      </Table.Cell>
-                    </Table.Row>
-                  )}
-                </Table.Body>
-              </Table.Content>
-            </Table.ScrollContainer>
-          </Table>
-        </Card.Content>
-      </Card>
+      {/* Kategori dağılımı: satıra tıklayınca o kategorinin giderleri açılır */}
+      <Table>
+        <Table.ScrollContainer>
+          <Table.Content
+            aria-label="Kategori harcama dağılımı"
+            className="min-w-[500px]"
+            onRowAction={(k) => router.push(`/giderler/?donem=${monthInfo.from.slice(0, 7)}&kategori=${encodeURIComponent(String(k))}`)}
+          >
+            <Table.Header>
+              <Table.Column isRowHeader>Kategori</Table.Column>
+              <Table.Column className="text-right">Adet</Table.Column>
+              <Table.Column className="text-right">Toplam</Table.Column>
+              <Table.Column className="w-48">Pay</Table.Column>
+            </Table.Header>
+            <Table.Body renderEmptyState={() => <p className="p-6 text-center text-sm text-muted">{loading ? "Yükleniyor…" : "Bu ay henüz gider yok."}</p>}>
+              {categoryBreakdown.map((item) => (
+                <Table.Row key={item.kategori} id={item.kategori}>
+                  <Table.Cell>
+                    <CategoryBadge category={item.kategori} />
+                  </Table.Cell>
+                  <Table.Cell className="text-right tabular-nums">{item.adet}</Table.Cell>
+                  <Table.Cell className="text-right font-semibold whitespace-nowrap tabular-nums">{formatTL(item.toplam)}</Table.Cell>
+                  <Table.Cell>
+                    <ProgressBar aria-label={`${categoryLabel(item.kategori)} payı`} size="sm" value={item.percent}>
+                      <ProgressBar.Output />
+                      <ProgressBar.Track>
+                        <ProgressBar.Fill />
+                      </ProgressBar.Track>
+                    </ProgressBar>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table.ScrollContainer>
+      </Table>
     </div>
   );
 }

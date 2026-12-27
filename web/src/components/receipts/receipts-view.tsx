@@ -8,7 +8,8 @@ import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras
 import { receiptMatcher } from "@shared/lib/search";
 import { matchesSentFilter, sentDateShort, sentFilterLabel, sentMonthGroups, sentMonthLabel, type SentFilter } from "@shared/lib/sentFilter";
 import { isSent, summarizeReceipts } from "@shared/lib/summary";
-import type { ReceiptRecord } from "@shared/types/receipt";
+import { kalemNotu } from "@shared/services/supabase/kalemArama";
+import type { Kategori, ReceiptRecord } from "@shared/types/receipt";
 import {
   Check,
   CheckCircle2,
@@ -25,6 +26,7 @@ import {
   Receipt,
   ReceiptText,
   Send,
+  Tags,
   Trash2,
   X,
 } from "lucide-react";
@@ -33,27 +35,41 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Label, SearchField, type Selection, Skeleton, Table, Tabs, toast, ProgressBar, Tag, TagGroup } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
-import { deleteReceipt, isaretleReceipts, listReceipts, loadCustomCategories, markReceiptsSent } from "@/lib/receipts";
+import { SendDialog } from "@/components/closing/send-dialog";
+import { KategoriMenusu } from "@/components/expenses/kategori-sec";
+import { useKalemArama } from "@/hooks/use-kalem-arama";
+import { deleteReceipt, isaretleReceipts, listReceipts, loadCustomCategories, markReceiptsSent, updateReceiptsCategory } from "@/lib/receipts";
 import { exportExcel, exportPackage } from "@/lib/receiptExport";
 import { sortRows, type SortColumn, type SortState } from "@/lib/receiptTable";
 import { CategoryBadge, getCategoryVisuals } from "@/components/category-badge";
 import { BackupReminder } from "@/components/settings/backup-reminder";
+import { Adresli } from "@/components/layout/adresli";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 const ISARETLER: FisIsareti[] = [KDV_DISI, FAALIYET_DISI];
 
+/** Adresten gelen süzgeçler (arama penceresi ve diğer sayfaların bağlantıları) */
+export interface FisSuzgeci {
+  ara?: string;
+  kategori?: string;
+  gonderim?: string;
+}
+
 type Loaded = { key: string; rows: ReceiptRecord[]; error?: string };
 
-export function ReceiptsView() {
+export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
   const router = useRouter();
   const [period, setPeriod] = useState<Period>({ mode: "all" });
   const [reloadTick, setReloadTick] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [categories, setCategories] = useState<readonly string[]>(() => allCategories());
-  const [query, setQuery] = useState("");
-  const [catFilter, setCatFilter] = useState<Set<string>>(new Set());
-  const [sentFilter, setSentFilter] = useState<SentFilter>("all");
+  const [query, setQuery] = useState(suzgec.ara ?? "");
+  const [catFilter, setCatFilter] = useState<Set<string>>(() => new Set(suzgec.kategori ? [suzgec.kategori] : []));
+  const [sentFilter, setSentFilter] = useState<SentFilter>(suzgec.gonderim === "unsent" ? "unsent" : "all");
+  const [gonder, setGonder] = useState(false);
+  /** Fişlerin içindeki ürünlerde bulunanlar ("toner") */
+  const kalemler = useKalemArama(query);
   const [isaretFiltresi, setIsaretFiltresi] = useState<IsaretFiltresi>("all");
   /** Veri kontrolü: yalnız hatalı VKN'li ya da kesin mükerrer fişleri göster */
   const [sorunFiltre, setSorunFiltre] = useState<"vkn" | "mukerrer" | null>(null);
@@ -100,7 +116,7 @@ export function ReceiptsView() {
     return sortRows(
       rows.filter(
         (r) =>
-          match(r) &&
+          (match(r) || kalemler.has(r.id)) &&
           (catFilter.size === 0 || catFilter.has(r.kategori)) &&
           matchesSentFilter(r, sentFilter) &&
           isaretFiltresineUyar(r, isaretFiltresi) &&
@@ -108,7 +124,7 @@ export function ReceiptsView() {
       ),
       sort,
     );
-  }, [rows, query, catFilter, sentFilter, isaretFiltresi, sort, aktifSorun, sorunlar]);
+  }, [rows, query, kalemler, catFilter, sentFilter, isaretFiltresi, sort, aktifSorun, sorunlar]);
   // Gönderim ayları: seçili dönemdeki fişlerin gönderildiği aylar (seçili ay listede yoksa da gösterilir, kaldırılabilsin)
   const sentMonths = useMemo(() => {
     const groups = sentMonthGroups(rows);
@@ -194,6 +210,14 @@ export function ReceiptsView() {
       setReloadTick((t) => t + 1);
     });
 
+  const onKategori = (k: Kategori) =>
+    run("kategori", async () => {
+      const n = await updateReceiptsCategory(selectedRows.map((r) => r.id), k);
+      toast.success(`${n} fiş ${categoryLabel(k)} yapıldı`);
+      resetView();
+      setReloadTick((t) => t + 1);
+    });
+
   const onDelete = () =>
     run("delete", async () => {
       let trash = 0;
@@ -221,6 +245,9 @@ export function ReceiptsView() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Button size="sm" variant="secondary" onPress={() => setGonder(true)}>
+            <Send className="size-4" /> Muhasebeciye Gönder
+          </Button>
           <Link
             href="/fisler/yeni/"
             className={buttonVariants({ size: "sm" })}
@@ -243,13 +270,13 @@ export function ReceiptsView() {
               {summary.fisSayisi} Fiş
             </Chip>
           </div>
-          <div className="text-xs font-medium text-muted">Toplam Harcama</div>
+          <div className="text-xs font-medium text-muted">Fiş Toplamı</div>
           <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums mt-0.5">
             {loading ? <Skeleton className="h-7 w-28 my-0.5" /> : `${formatTL(summary.toplamGider)}`}
           </div>
           <div className="text-[11px] text-muted mt-1 flex items-center gap-1.5">
             <span className="size-1.5 rounded-full bg-sky-500"></span>
-            <span>Kayıtlı brüt gider toplamı</span>
+            <Link href="/giderler/" className="underline underline-offset-2">e-Faturalar dahil giderler</Link>
           </div>
         </Card>
 
@@ -339,7 +366,7 @@ export function ReceiptsView() {
         >
           <SearchField.Group>
             <SearchField.SearchIcon />
-            <SearchField.Input placeholder="Firma, not, etiket, tutar ara…" />
+            <SearchField.Input placeholder="Firma, ürün, not, etiket, tutar ara…" />
             <SearchField.ClearButton />
           </SearchField.Group>
         </SearchField>
@@ -628,6 +655,8 @@ export function ReceiptsView() {
         </Alert>
       )}
 
+      {!loading && kalemNotu(kalemler, filtered) ? <p className="text-sm text-muted">{kalemNotu(kalemler, filtered)}</p> : null}
+
       {/* Aktif kategori filtreleri (HeroUI TagGroup, X ile kaldırılır) */}
       {catFilter.size > 0 && (
         <Card className="flex flex-row flex-wrap items-center gap-2">
@@ -669,15 +698,15 @@ export function ReceiptsView() {
           <span className="font-semibold text-foreground">{selectedRows.length} fiş seçildi</span>
           <span className="text-muted tabular-nums">· {formatTL(summarizeReceipts(selectedRows).toplamGider)}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" className="gap-1.5" onPress={() => onMarkSent(true)} isDisabled={!!busy}>
-              <Send className="size-3.5" /> Gönderildi işaretle
-            </Button>
-            <Button size="sm" variant="outline" className="gap-1.5" onPress={() => onMarkSent(false)} isDisabled={!!busy}>
-              <X className="size-3.5" /> Gönderildi işaretini kaldır
-            </Button>
+            {/* Telefonla aynı dört işlem: Kategori, İşaretle, Gönderildi, Sil */}
+            <KategoriMenusu etiket="Seçili fişlerin kategorisi" onSec={(k) => void onKategori(k)}>
+              <Button size="sm" variant="outline" className="gap-1.5" isDisabled={!!busy}>
+                <Tags className="size-3.5" /> Kategori
+              </Button>
+            </KategoriMenusu>
             <Dropdown>
               <Button size="sm" variant="outline" className="gap-1.5" isDisabled={!!busy}>
-                <Flag className="size-3.5" /> Faaliyet / KDV işareti
+                <Flag className="size-3.5" /> İşaretle
               </Button>
               <Dropdown.Popover placement="bottom end" className="w-72">
                 <Dropdown.Menu
@@ -708,6 +737,21 @@ export function ReceiptsView() {
                         : []),
                     ];
                   })}
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+            <Dropdown>
+              <Button size="sm" variant="outline" className="gap-1.5" isDisabled={!!busy}>
+                <Send className="size-3.5" /> Gönderildi
+              </Button>
+              <Dropdown.Popover placement="bottom end" className="w-72">
+                <Dropdown.Menu aria-label="Muhasebe gönderimi" onAction={(k) => void onMarkSent(k === "koy")}>
+                  <Dropdown.Item id="koy" textValue="Muhasebeciye gönderildi olarak işaretle">
+                    <Label className="text-xs">Muhasebeciye gönderildi olarak işaretle</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="kaldir" textValue="Gönderildi işaretini kaldır">
+                    <Label className="text-xs">Gönderildi işaretini kaldır</Label>
+                  </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>
@@ -941,6 +985,8 @@ export function ReceiptsView() {
         </div>
       )}
 
+      {gonder ? <SendDialog onClose={() => setGonder(false)} onSent={() => setReloadTick((t) => t + 1)} /> : null}
+
       {/* Silme Onay Modalı */}
       <AlertDialog.Backdrop isOpen={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialog.Container>
@@ -1002,4 +1048,8 @@ function SortHead({
       )}
     </Table.Column>
   );
+}
+
+export function ReceiptsPage() {
+  return <Adresli>{(p) => <ReceiptsView suzgec={{ ara: p("ara"), kategori: p("kategori"), gonderim: p("gonderim") }} />}</Adresli>;
 }

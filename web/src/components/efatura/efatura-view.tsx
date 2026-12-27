@@ -20,8 +20,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Card, Checkbox, Chip, ListBox, SearchField, Select, type Selection, Skeleton, Table, Tabs, toast } from "@heroui/react";
+import { Adresli } from "@/components/layout/adresli";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  ayOffset,
   exportExcel,
   exportPdfsZip,
   fetchAllFaturalar,
@@ -91,10 +93,11 @@ function SortHeader({
   );
 }
 
-export function EFaturaView() {
-  const [yon, setYon] = useState<Yon>("gelen");
+/** `ilk`: arama penceresinden açılan dönem ve arama */
+export function EFaturaView({ ilk = {} }: { ilk?: { yon?: string; ay?: string; ara?: string } }) {
+  const [yon, setYon] = useState<Yon>(ilk.yon === "giden" ? "giden" : "gelen");
   const [periodMode, setPeriodMode] = useState<"month" | "all">("month");
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(() => (/^\d{4}-\d{2}$/.test(ilk.ay ?? "") ? ayOffset(ilk.ay!) : 0));
   const [refreshing, setRefreshing] = useState(false);
 
   // Veri durumu
@@ -113,7 +116,7 @@ export function EFaturaView() {
     data: { faturalar: [] },
   }));
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(ilk.ara ?? "");
   const [tipFilter, setTipFilter] = useState<string>("all");
   const [sort, setSort] = useState<EFaturaSortState>({ column: "tarih", dir: "desc" });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -1039,4 +1042,6 @@ export function EFaturaView() {
   );
 }
 
-
+export function EFaturaPage() {
+  return <Adresli>{(p) => <EFaturaView ilk={{ yon: p("yon"), ay: p("ay"), ara: p("ara") }} />}</Adresli>;
+}

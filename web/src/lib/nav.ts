@@ -1,5 +1,8 @@
 import {
   CalendarClock,
+  ClipboardCheck,
+  ShoppingCart,
+  TrendingUp,
   Building2,
   FileText,
   Percent,
@@ -15,11 +18,14 @@ export type NavItem = { href: string; title: string; icon: LucideIcon };
 export const NAV_ITEMS: NavItem[] = [
   { href: "/fisler", title: "Fişler", icon: Receipt },
   { href: "/efaturalar", title: "e-Faturalar", icon: FileText },
+  { href: "/giderler", title: "Giderler", icon: ShoppingCart },
   { href: "/kdv", title: "KDV", icon: Percent },
+  { href: "/ay-kapanisi", title: "Ay Kapanışı", icon: ClipboardCheck },
   { href: "/vergi-takvimi", title: "Vergi Takvimi", icon: CalendarClock },
   { href: "/firmalar", title: "Firmalar", icon: Building2 },
   { href: "/kategoriler", title: "Kategoriler", icon: Tags },
   { href: "/butce", title: "Bütçe", icon: PiggyBank },
+  { href: "/kar", title: "Tahmini Kâr", icon: TrendingUp },
   { href: "/ayarlar", title: "Ayarlar", icon: Settings },
 ];
 

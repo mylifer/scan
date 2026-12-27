@@ -34,6 +34,7 @@ import { AlertDialog, Button, Card, Chip, Input, Label, ListBox, Select, Skeleto
 import { buttonVariants } from "@heroui/styles";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  applyLearnedCategory,
   createReceipt,
   deleteReceipt,
   findPossibleDuplicates,
@@ -42,7 +43,7 @@ import {
   updateReceipt,
   type MukerrerFis,
 } from "@/lib/receipts";
-import { analyzeReceiptFile } from "@/lib/vision";
+import { analyzeReceiptFile, fisDosyasiMi } from "@/lib/vision";
 import { useResmiUnvan } from "@/hooks/use-resmi-unvan";
 import { unvanNotu } from "@shared/lib/unvan";
 
@@ -51,27 +52,54 @@ const ISARETLER: { isaret: FisIsareti; aciklama: string }[] = [
   { isaret: FAALIYET_DISI, aciklama: "Yalnızca hatırlatma, hesabı değiştirmez." },
 ];
 
+/** Formdaki fiş: alanlar, fotoğraf ve okuma durumu */
+export interface FormDurumu {
+  form: ReceiptFormValues;
+  file: File | null;
+  previewUrl: string | null;
+  analyzing: boolean;
+}
+
+export const bosFormDurumu = (): FormDurumu => ({ form: emptyForm(), file: null, previewUrl: null, analyzing: false });
+
 interface ReceiptFormProps {
   initialRecord?: ReceiptRecord;
   loadingRecord?: boolean;
+  /** Yeni fişlerde form durumu sıradaki fişe aittir (birden fazla fotoğraf; bkz. new-receipts.tsx) */
+  sira?: {
+    durum: FormDurumu;
+    degistir: (f: (d: FormDurumu) => FormDurumu) => void;
+    /** Seçilen, sürüklenen dosyalar */
+    dosyaEkle: (files: File[]) => void;
+    /** Kaydetmeden önce; false dönerse kaydedilmez */
+    once: () => Promise<boolean>;
+    /** Kaydedildi: true ise ekranda kalınır (sıradaki ya da boş form) */
+    kaydedildi: (yenisiniEkle: boolean) => boolean;
+    /** Sırada bekleyen başka fiş var mı */
+    devamVar: boolean;
+  };
 }
 
-export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) {
+export function ReceiptForm({ initialRecord, loadingRecord, sira }: ReceiptFormProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(initialRecord);
 
-  const [form, setForm] = useState<ReceiptFormValues>(() =>
-    initialRecord ? toFormValues(recordToData(initialRecord)) : emptyForm(),
-  );
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [yerel, setYerel] = useState<FormDurumu>(() => ({
+    ...bosFormDurumu(),
+    ...(initialRecord ? { form: toFormValues(recordToData(initialRecord)) } : {}),
+  }));
+  const { form, file: photoFile, previewUrl, analyzing } = sira?.durum ?? yerel;
+  const degistir = sira?.degistir ?? setYerel;
+  const setForm = (v: ReceiptFormValues | ((f: ReceiptFormValues) => ReceiptFormValues)) =>
+    degistir((d) => ({ ...d, form: typeof v === "function" ? v(d.form) : v }));
+  /** Hangi düğmeyle kaydedildi: "Kaydet, Yenisini Ekle" ekranda kalır */
+  const yenisiRef = useRef(false);
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [categories, setCategories] = useState<readonly Kategori[]>([]);
-  const [analyzing, setAnalyzing] = useState(false);
   /** Kaydetmeden önce bulunan aynı/benzer fişler (onay penceresi) */
   const [mukerrer, setMukerrer] = useState<MukerrerFis[] | null>(null);
   /** Mükerrer penceresinde kayıtlı fişin fotoğrafı (yeni fişinkiyle yan yana karşılaştırılır) */
@@ -101,44 +129,42 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
   };
 
   const scanFile = async (file: File) => {
-    setAnalyzing(true);
+    degistir((d) => ({ ...d, analyzing: true }));
     try {
-      const data = await analyzeReceiptFile(file);
+      const data = await applyLearnedCategory(await analyzeReceiptFile(file));
       setForm(toFormValues(data));
-      toast.success(
-        `Yapay zeka fişi okudu: ${data.firmaAdi || "Fiş"} (${formatTL(data.toplamTutar)})`
-      );
-      if (data.eminOlunmayanlar && data.eminOlunmayanlar.length > 0) {
-        toast.warning(
-          `Lütfen şu alanları kontrol edin: ${data.eminOlunmayanlar.join(", ")}`
-        );
-      }
+      toast.success(`Yapay zeka fişi okudu: ${data.firmaAdi || "Fiş"} (${formatTL(data.toplamTutar)})`);
+      if (data.eminOlunmayanlar?.length) toast.warning(`Lütfen şu alanları kontrol edin: ${data.eminOlunmayanlar.join(", ")}`);
     } catch (err) {
       toast.danger(err instanceof Error ? err.message : "Yapay zeka fişi okuyamadı.");
     } finally {
-      setAnalyzing(false);
+      degistir((d) => ({ ...d, analyzing: false }));
     }
   };
 
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
-        toast.danger("Lütfen geçerli bir görsel dosyası seçin (JPEG, PNG vb.).");
-        return;
-      }
-      setPhotoFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
-      // Otomatik tarama teklifi
-      void scanFile(file);
+  const dosyalarSecildi = (files: File[]) => {
+    const uygun = files.filter(fisDosyasiMi);
+    if (uygun.length < files.length) toast.danger("Yalnızca fotoğraf ya da PDF eklenebilir.");
+    if (!uygun.length) return;
+    if (sira) {
+      sira.dosyaEkle(uygun);
+      return;
     }
+    const file = uygun[0]!;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    degistir((d) => ({ ...d, file, previewUrl: URL.createObjectURL(file) }));
+    void scanFile(file);
+  };
+
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    dosyalarSecildi([...(e.target.files ?? [])]);
+    // Aynı dosya yeniden seçilebilsin
+    e.target.value = "";
   };
 
   const handleClearPhoto = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPhotoFile(null);
-    setPreviewUrl(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    degistir((d) => ({ ...d, file: null, previewUrl: null }));
   };
 
   // Hızlı KDV hesaplama yardımcıları
@@ -181,6 +207,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
   const save = async (data: ReturnType<typeof fromFormValues>) => {
     setSubmitting(true);
     try {
+      if (sira && !(await sira.once())) return;
       if (initialRecord) {
         await updateReceipt(initialRecord, data, photoFile);
         toast.success("Fiş başarıyla güncellendi.");
@@ -188,7 +215,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
         await createReceipt(data, photoFile);
         toast.success("Fiş başarıyla kaydedildi.");
       }
-      router.push("/fisler/");
+      if (!sira?.kaydedildi(yenisiRef.current)) router.push("/fisler/");
     } catch (err) {
       toast.danger(err instanceof Error ? err.message : "Fiş kaydedilemedi.");
     } finally {
@@ -272,7 +299,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
             description={
               isEditing
                 ? `${initialRecord?.firma_adi ?? ""} fişinin detayları`
-                : "Manuel fiş bilgisi girerek sisteme kaydedin"
+                : "Fotoğrafları ekleyin ya da bilgileri elle girin"
             }
           />
         </div>
@@ -293,11 +320,28 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
           <Link href="/fisler/" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Vazgeç
           </Link>
+          {sira && !sira.devamVar && (
+            <Button
+              type="submit"
+              form="receipt-form"
+              variant="secondary"
+              size="sm"
+              isDisabled={submitting || analyzing}
+              onPress={() => {
+                yenisiRef.current = true;
+              }}
+            >
+              Kaydet, Yenisini Ekle
+            </Button>
+          )}
           <Button
             type="submit"
             form="receipt-form"
             size="sm"
-            isDisabled={submitting}
+            isDisabled={submitting || analyzing}
+            onPress={() => {
+              yenisiRef.current = false;
+            }}
             className="gap-1.5"
           >
             {submitting ? (
@@ -308,7 +352,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
             ) : (
               <>
                 <Save className="size-4" />
-                Kaydet
+                {sira?.devamVar ? "Kaydet ve Sonrakine Geç" : "Kaydet"}
               </>
             )}
           </Button>
@@ -610,7 +654,9 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf"
+                multiple={!!sira}
+                aria-label="Fiş fotoğrafı seç"
                 className="hidden"
                 onChange={handlePhotoSelect}
               />
@@ -619,12 +665,12 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
               {previewUrl || existingImageUrl ? (
                 <div className="space-y-3">
                   <div className="relative flex aspect-3/4 w-full items-center justify-center overflow-hidden rounded-lg border bg-default/30">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={previewUrl ?? existingImageUrl ?? ""}
-                      alt="Fiş görseli"
-                      className="max-h-full max-w-full object-contain"
-                    />
+                    {photoFile?.type === "application/pdf" ? (
+                      <span className="text-sm text-muted">{photoFile.name}</span>
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={previewUrl ?? existingImageUrl ?? ""} alt="Fiş görseli" className="max-h-full max-w-full object-contain" />
+                    )}
                     {analyzing && (
                       <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80 backdrop-blur-xs p-4 text-center">
                         <Loader2 className="size-8 animate-spin text-accent mb-2" />
@@ -659,7 +705,7 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
                       isDisabled={analyzing}
                     >
                       <Camera className="size-4" />
-                      Değiştir
+                      {sira ? "Fotoğraf Ekle" : "Değiştir"}
                     </Button>
                     {previewUrl && (
                       <Button
@@ -684,9 +730,9 @@ export function ReceiptForm({ initialRecord, loadingRecord }: ReceiptFormProps) 
                     <Sparkles className="size-6 text-accent" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-sm font-semibold">Fotoğraf Yükle & AI ile Tara</p>
+                    <p className="text-sm font-semibold">{sira ? "Fişleri buraya bırakın ya da tıklayın" : "Fotoğraf Yükle & AI ile Tara"}</p>
                     <p className="text-xs text-muted">
-                      Tıklayın veya fotoğraf dosyasını seçin; bilgiler otomatik dolsun
+                      {sira ? "Birden fazla fotoğraf seçebilir ya da kopyaladığınızı yapıştırabilirsiniz (⌘V); bilgiler otomatik dolar" : "Tıklayın veya fotoğraf dosyasını seçin; bilgiler otomatik dolsun"}
                     </p>
                   </div>
                   <Chip size="sm" variant="secondary">

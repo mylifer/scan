@@ -4,6 +4,7 @@ import { ZipStream } from "@shared/lib/zipStream";
 import { buildEFaturaWorkbook } from "@shared/services/efatura/efaturaWorkbook";
 import { clearPdfCache, fetchInvoicePdf, type CachedPdf } from "@shared/services/efatura/pdfCache";
 import {
+  EFaturaError,
   getEFaturaDetay,
   getIlkAy,
   listEFaturalar,
@@ -86,6 +87,8 @@ function clearMemoryCaches() {
   cacheGeneration++;
   donemCache.clear();
   donemInflight.clear();
+  girisDurumu = "bilinmiyor";
+  ilkIstek = null;
   allFaturalarCache.clear();
   cachedIlkAy = undefined;
   clearPdfCache();
@@ -149,8 +152,13 @@ export async function fetchDonemFaturalar(
       if (gen === cacheGeneration) {
         donemCache.set(key, result);
         persistDonem(key, result);
+        girisDurumuYaz("tamam");
       }
       return result;
+    })
+    .catch((e: unknown) => {
+      if (gen === cacheGeneration && e instanceof EFaturaError && e.loginFailed) girisDurumuYaz("hata");
+      throw e;
     })
     .finally(() => {
       if (donemInflight.get(key) === p) donemInflight.delete(key);
@@ -160,6 +168,78 @@ export async function fetchDonemFaturalar(
 }
 
 const donemInflight = new Map<string, Promise<EFaturaDonemData>>();
+
+/*
+ * Kullanıcının istemediği (arka plan) istekler: bilgiler yanlışsa QNB hesabı kilitlenmesin diye ilk başarılı
+ * yanıta kadar tek tek sorulur; giriş hatasından sonra elle bir sorgu başarılı olana kadar hiç sorulmaz.
+ */
+let girisDurumu: "bilinmiyor" | "tamam" | "hata" = "bilinmiyor";
+let ilkIstek: Promise<unknown> | null = null;
+const GIRIS_HATASI = "giris-hatasi";
+
+function girisDurumuYaz(d: "tamam" | "hata") {
+  girisDurumu = d;
+  const prefix = persistPrefix();
+  if (!prefix) return;
+  try {
+    if (d === "hata") localStorage.setItem(prefix + GIRIS_HATASI, "1");
+    else localStorage.removeItem(prefix + GIRIS_HATASI);
+  } catch {
+    // depolama kapalı
+  }
+}
+
+function girisHatali(): boolean {
+  if (girisDurumu !== "bilinmiyor") return girisDurumu === "hata";
+  const prefix = persistPrefix();
+  try {
+    return !!prefix && localStorage.getItem(prefix + GIRIS_HATASI) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Giderler, bütçe ve tahmini kâr için: fetchDonemFaturalar'ın hesabı koruyan hali */
+export async function fetchDonemArkaPlan(yon: Yon, offset: number): Promise<EFaturaDonemData> {
+  while (girisDurumu !== "tamam") {
+    if (girisHatali()) throw new EFaturaError("QNB girişi daha önce başarısız oldu.", true);
+    if (!ilkIstek) {
+      const p = fetchDonemFaturalar(yon, offset).finally(() => {
+        if (ilkIstek === p) ilkIstek = null;
+      });
+      ilkIstek = p;
+      return p;
+    }
+    await ilkIstek.catch(() => {});
+  }
+  return fetchDonemFaturalar(yon, offset);
+}
+
+/** "2026-09" ayının bu aya göre sırası (0 = bu ay, -1 = geçen ay) */
+export function ayOffset(ay: string): number {
+  const simdi = getMonthBounds(0).baslangic;
+  return (Number(ay.slice(0, 4)) - Number(simdi.slice(0, 4))) * 12 + Number(ay.slice(5, 7)) - Number(simdi.slice(5, 7));
+}
+
+/** Tarayıcıda saklı bütün faturalar (arama için; QNB'ye sorulmaz), yeniden eskiye */
+export function kayitliFaturalar(): { yon: Yon; fatura: EFatura }[] {
+  const donemler = new Map<string, EFatura[]>();
+  const prefix = persistPrefix();
+  try {
+    for (let i = 0; prefix && i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(prefix) || k.endsWith(GIRIS_HATASI)) continue;
+      const v = JSON.parse(localStorage.getItem(k) ?? "null") as PersistedDonem | null;
+      if (Array.isArray(v?.data?.faturalar)) donemler.set(k.slice(prefix.length), v.data.faturalar);
+    }
+  } catch {
+    // depolama kapalı ya da kayıt bozuk
+  }
+  for (const [k, d] of donemCache) donemler.set(k, d.faturalar);
+  return [...donemler]
+    .flatMap(([k, liste]) => liste.map((fatura) => ({ yon: k.split(":")[0] as Yon, fatura })))
+    .sort((a, b) => b.fatura.tarih.localeCompare(a.fatura.tarih));
+}
 
 /*
  * Kalıcı önbellek (tarayıcı): QNB yavaş olduğu için her ayın son sonucu saklanır; sayfalar açılışta

@@ -1,11 +1,12 @@
 "use client";
 
-import { Avatar, Button, Dropdown, Kbd, Label, SearchField, Separator, toast, Tooltip } from "@heroui/react";
+import { Avatar, Button, Dropdown, Kbd, Label, Separator, toast, Tooltip } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import {
   Building2,
   CalendarClock,
   ChevronsUpDown,
+  ClipboardCheck,
   FileText,
   LogOut,
   Percent,
@@ -15,20 +16,22 @@ import {
   ScanLine,
   Search,
   Settings,
+  ShoppingCart,
   Tags,
+  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { aramayiAc } from "@/components/layout/command-palette";
 import { Sidebar, useSidebar } from "@/components/layout/sidebar-shell";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 /* "Yüzen Panel" kenar çubuğu: masaüstünde HeroUI Card içinde süzülür
    (kabuk: sidebar-shell.tsx), mobilde aynı içerik HeroUI Drawer'da açılır.
-   Arama kutusu menüyü filtreler; ⌘K / Ctrl+K ile odaklanır. */
+   "Ara" düğmesi arama penceresini açar (⌘K / Ctrl+K; command-palette.tsx). */
 
 type NavItem = { href: string; title: string; icon: LucideIcon };
 
@@ -36,11 +39,14 @@ const NAV_GROUPS: NavItem[][] = [
   [
     { href: "/fisler", title: "Fişler", icon: Receipt },
     { href: "/efaturalar", title: "e-Faturalar", icon: FileText },
+    { href: "/giderler", title: "Giderler", icon: ShoppingCart },
   ],
   [
     { href: "/kdv", title: "KDV Hesabı", icon: Percent },
+    { href: "/ay-kapanisi", title: "Ay Kapanışı", icon: ClipboardCheck },
     { href: "/vergi-takvimi", title: "Vergi Takvimi", icon: CalendarClock },
     { href: "/butce", title: "Bütçe Takibi", icon: PiggyBank },
+    { href: "/kar", title: "Tahmini Kâr", icon: TrendingUp },
   ],
   [
     { href: "/firmalar", title: "Firmalar", icon: Building2 },
@@ -48,46 +54,22 @@ const NAV_GROUPS: NavItem[][] = [
   ],
 ];
 
-const normalize = (s: string) => s.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
-
 export function AppSidebar() {
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   const router = useRouter();
   const { session } = useAuth();
-  const { isMobile, setOpenMobile, state, toggleSidebar } = useSidebar();
+  const { isMobile, setOpenMobile, state } = useSidebar();
   const collapsed = !isMobile && state === "collapsed";
-  const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const email = session?.user.email ?? "";
   const initial = (email[0] ?? "K").toLocaleUpperCase("tr-TR");
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
-
-  const groups = useMemo(() => {
-    const q = normalize(query);
-    if (!q) return NAV_GROUPS;
-    return NAV_GROUPS.map((g) => g.filter((it) => normalize(it.title).includes(q))).filter((g) => g.length);
-  }, [query]);
-
-  // ⌘K / Ctrl+K: arama kutusuna odaklan (daraltılmışsa önce genişlet)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        if (collapsed) toggleSidebar();
-        window.setTimeout(() => searchRef.current?.focus(), collapsed ? 220 : 0);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [collapsed, toggleSidebar]);
 
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
 
   const go = (href: string) => {
-    setQuery("");
     closeMobile();
     router.push(`${href}/`);
   };
@@ -148,51 +130,37 @@ export function AppSidebar() {
         </Dropdown.Popover>
       </Dropdown>
 
-      {/* ── Menüde ara (⌘K) ── */}
+      {/* ── Ara (⌘K) ── */}
       {collapsed ? (
         <Tooltip delay={300}>
-          <Button
-            variant="ghost"
-            isIconOnly
-            aria-label="Menüde ara"
-            className="mx-auto"
-            onPress={() => {
-              toggleSidebar();
-              window.setTimeout(() => searchRef.current?.focus(), 220);
-            }}
-          >
+          <Button variant="ghost" isIconOnly aria-label="Ara" className="mx-auto" onPress={aramayiAc}>
             <Search className="size-4" />
           </Button>
           <Tooltip.Content placement="right">Ara (⌘K)</Tooltip.Content>
         </Tooltip>
       ) : (
-        <SearchField aria-label="Menüde ara" variant="secondary" fullWidth value={query} onChange={setQuery}>
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input
-              ref={searchRef}
-              className="min-w-0"
-              placeholder="Ara…"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && groups[0]?.[0]) go(groups[0][0].href);
-              }}
-            />
-            {query ? (
-              <SearchField.ClearButton />
-            ) : (
-              <Kbd className="me-2 shrink-0">
-                <Kbd.Abbr keyValue="command" />
-                <Kbd.Content>K</Kbd.Content>
-              </Kbd>
-            )}
-          </SearchField.Group>
-        </SearchField>
+        <Button
+          variant="tertiary"
+          fullWidth
+          aria-label="Ara"
+          className="justify-start gap-2"
+          onPress={() => {
+            closeMobile();
+            aramayiAc();
+          }}
+        >
+          <Search className="size-4" />
+          <span className="flex-1 text-left">Ara…</span>
+          <Kbd>
+            <Kbd.Abbr keyValue="command" />
+            <Kbd.Content>K</Kbd.Content>
+          </Kbd>
+        </Button>
       )}
 
       {/* ── Gezinme ── */}
       <nav aria-label="Ana menü" className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
-        {groups.length === 0 && <p className="px-2.5 py-2 text-sm text-muted">Sonuç bulunamadı.</p>}
-        {groups.map((group, gi) => (
+        {NAV_GROUPS.map((group, gi) => (
           <div key={group[0].href} className="flex flex-col gap-0.5">
             {gi > 0 && <Separator className="my-2" />}
             {group.map((item) => {
@@ -201,10 +169,7 @@ export function AppSidebar() {
               const link = (
                 <Link
                   href={`${item.href}/`}
-                  onClick={() => {
-                    setQuery("");
-                    closeMobile();
-                  }}
+                  onClick={closeMobile}
                   aria-current={active ? "page" : undefined}
                   aria-label={collapsed ? item.title : undefined}
                   className={cn(

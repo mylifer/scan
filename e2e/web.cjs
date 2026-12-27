@@ -39,6 +39,14 @@ async function open(browser, opts, yol = 'fisler/', viewport = { width: 1280, he
 const gorunur = (page, metin) => page.getByText(metin).first().waitFor({ state: 'visible' });
 const govde = (page) => page.locator('main').innerText();
 
+/** KDV ekranı beyan edilecek ayla açılır; testler ayı bu aydan başlayarak seçer */
+async function kdvAyi(page, geri = 0) {
+  const ileri = page.getByRole('button', { name: 'Sonraki ay' });
+  await ileri.waitFor();
+  while (await ileri.isEnabled()) await ileri.click();
+  for (let i = 0; i < geri; i++) await page.getByRole('button', { name: 'Önceki ay' }).click();
+}
+
 const fisler = () => [
   receipt('a', 'MİGROS TİCARET A.Ş.', isoDate(0, 1), 337.3),
   receipt('b', 'OPET PETROLCÜLÜK A.Ş.', isoDate(0, 1), 1500, { kategori: 'akaryakıt' }),
@@ -88,7 +96,7 @@ test('fişler listelenir ve aranır', async (b) => {
 for (const [ad, viewport] of [['masaüstü', { width: 1280, height: 900 }], ['telefon', { width: 390, height: 844 }]]) {
   test(`bütün sayfalar hatasız açılır (${ad})`, async (b) => {
     const { page, errors, close } = await open(b, { receipts: fisler(), extras: [], efatura }, 'fisler/', viewport);
-    const sayfalar = { efaturalar: 'ÖRNEK LTD. ŞTİ.', kdv: 'KDV Durumu', 'vergi-takvimi': 'KDV', firmalar: 'MİGROS', kategoriler: 'Kategori', butce: 'Bütçe Takibi', ayarlar: 'Ayarlar & Sistem' };
+    const sayfalar = { efaturalar: 'ÖRNEK LTD. ŞTİ.', kdv: 'KDV Durumu', 'vergi-takvimi': 'KDV', firmalar: 'MİGROS', kategoriler: 'Kategori', butce: 'Bütçe Takibi', giderler: 'ÖRNEK LTD. ŞTİ.', kar: 'Geçici Vergi Tahmini', 'ay-kapanisi': 'Devreden KDV girilmedi', ayarlar: 'Ayarlar & Sistem' };
     for (const [yol, metin] of Object.entries(sayfalar)) {
       await page.goto(`${APP}${yol}/`, { waitUntil: 'networkidle' });
       await page.locator('main').getByText(metin).first().waitFor();
@@ -101,6 +109,8 @@ for (const [ad, viewport] of [['masaüstü', { width: 1280, height: 900 }], ['te
 
 test('KDV: devreden tutar girilir, aradaki ay zincirlenir, kaldırılır', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: [], extras: [], efatura }, 'kdv/');
+  assert.ok(/Beyanname son günü/.test(await govde(page)), 'son güne kalan gün yazmalı');
+  await kdvAyi(page);
   await gorunur(page, '₺700,00');
   await page.getByRole('button', { name: 'Devreden KDV Ekle' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).waitFor();
@@ -130,6 +140,7 @@ test('KDV: aradaki ayın e-Faturası alınamazsa devreden uydurulmaz', async (b)
     extras: [{ user_id: '11111111-1111-1111-1111-111111111111', kdv_devreden_ay: isoDate(-2, 1).slice(0, 7), kdv_devreden_tutar: 5000, son_yedek_at: null }],
     efatura: (body) => (body.baslangic === oncekiAy ? { status: 502, body: { code: 'qnb', message: 'QNB yanıt vermedi' } } : efatura(body)),
   }, 'kdv/');
+  await kdvAyi(page);
   await page.getByText(/e-Faturaları alınamadığı için önceki dönemden devreden KDV hesaplanamadı/).waitFor({ timeout: 60_000 });
   const text = await govde(page);
   assert.ok(text.includes('₺700,00') && !text.includes('4.300,00'), text);
@@ -140,7 +151,7 @@ test('KDV: eski fişler ayının adıyla, indirim süresi geçenler toplam dış
   const yil = new Date().getFullYear();
   const receipts = [receipt('eski', 'ESKİ FİŞ', `${yil - 3}-05-10`, 6000), receipt('gec', 'GEÇ FİŞ', isoDate(-3, 5), 600, { kdv_yuzde20: 100, toplam_kdv: 100 })];
   const { page, errors, close } = await open(b, { receipts, or: (r) => r, efatura: () => ({ body: { faturalar: [] } }) }, 'kdv/');
-  await page.getByRole('button', { name: 'Önceki ay' }).click();
+  await kdvAyi(page, 1);
   await page.getByText(/tarihli fişler \(1\)/).waitFor();
   const text = await govde(page);
   assert.ok(text.includes("1 fişin KDV'si") && text.includes('indirim süresi'), text);
@@ -162,13 +173,13 @@ test('fiş işareti: toplu "KDV\'ye dahil değil" konur, süzülür, KDV hesabı
   await page.keyboard.press('Escape');
   await page.getByText('YEMEK A.Ş.').first().waitFor({ state: 'hidden' });
   await page.getByRole('checkbox', { name: 'GİYİM MAĞAZASI seç' }).click({ force: true });
-  await page.getByRole('button', { name: 'Faaliyet / KDV işareti' }).click();
+  await page.getByRole('button', { name: 'İşaretle', exact: true }).click();
   await page.getByRole('menuitem', { name: /^KDV'ye dahil değil/ }).click();
   await page.waitForTimeout(800);
   assert.deepEqual(backend.db.receipts.find((r) => r.id === 'giyim').etiketler, ['KDV dışı', 'faaliyet dışı'], 'önceki etiket korunmalı');
   assert.ok(!backend.db.receipts.find((r) => r.id === 'yemek').etiketler?.length, 'öbür fişe dokunulmamalı');
   await page.goto(`${APP}kdv/`, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: 'Önceki ay' }).click();
+  await kdvAyi(page, 1);
   await page.getByText(/işaretli 1 fişin KDV'si/).waitFor();
   const text = await govde(page);
   assert.ok(text.includes('₺200,00) sayılmadı') && text.includes('₺100,00'), text);
@@ -242,6 +253,118 @@ test('faaliyet: fiş okunurken ilgisiz ürünler etiketlenir, etiket kaydetmeden
   assert.ok(istek.system.includes(FAALIYET) && istek.schema.required.includes('faaliyetDisi'));
   await page.getByRole('switch', { name: /Faaliyet dışı/ }).click({ force: true });
   assert.equal(await etiket.inputValue(), '');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('giderler: gelen e-Fatura katılır, aynı alışveriş bir kez sayılır, firmanın kategorisi seçilir, bütçe aynı toplamı gösterir', async (b) => {
+  const tarih = isoDate(0, 1);
+  const f = (ettn, unvan, tutar, vkn) => ({ ettn, belgeNo: ettn, tarih, unvan, vkn, tutar, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv: tutar / 6, matrah: (tutar * 5) / 6 });
+  const gelen = (body) => ({ body: { faturalar: body.yon === 'gelen' && body.baslangic === tarih ? [f('E1', 'KÂĞITÇI A.Ş.', 2400, '1234567890'), f('E2', 'OPET PETROLCÜLÜK A.Ş.', 1500, '')] : [] } });
+  const { page, backend, errors, close } = await open(b, { receipts: fisler(), extras: [], tables: { efatura_kategorileri: [] }, efatura: gelen }, 'giderler/');
+  await gorunur(page, '₺4.237,30');
+  await gorunur(page, '2 fiş + 1 e-Fatura');
+  await gorunur(page, /1 alışverişin hem fişi hem e-Faturası var/);
+  await page.getByRole('button', { name: 'KÂĞITÇI A.Ş. kategorisini değiştir' }).click();
+  await page.getByRole('menuitem', { name: 'Ofis Gideri' }).click();
+  await gorunur(page, 'KÂĞITÇI A.Ş. e-Faturaları: Ofis Gideri');
+  assert.deepEqual(backend.db.efatura_kategorileri.map((r) => [r.satici, r.kategori]), [['1234567890', 'ofis gideri']]);
+  await page.goto(`${APP}butce/`, { waitUntil: 'networkidle' });
+  await gorunur(page, '₺4.237,30');
+  await page.getByRole('row', { name: /Akaryakıt/ }).click();
+  await page.waitForURL(/giderler\/\?donem=/);
+  await gorunur(page, /1 gider · ₺1\.500,00/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('muhasebeciye gönder: ay kapanışından tek pakette iner, işaretleme ancak onayla', async (b) => {
+  const receipts = [receipt('x1', 'ÇİFT FİŞ', isoDate(-1, 10), 100, { fis_no: '7', vkn: '1' }), receipt('x2', 'ÇİFT FİŞ', isoDate(-1, 10), 100, { fis_no: '7', vkn: '1' })];
+  const { page, backend, errors, close } = await open(b, { receipts, extras: [], or: (r) => r, efatura }, 'ay-kapanisi/');
+  await gorunur(page, /fiş iki kez kaydedilmiş olabilir/);
+  await gorunur(page, '2 fiş muhasebeciye gönderilmedi');
+  await page.getByRole('row', { name: /iki kez kaydedilmiş/ }).getByRole('button', { name: 'Fişleri Gör' }).click();
+  await page.getByRole('dialog').getByText('ÇİFT FİŞ').nth(1).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Muhasebeciye Gönder' }).click();
+  await page.getByRole('checkbox', { name: 'ÇİFT FİŞ seç' }).first().click({ force: true });
+  const [indirilen] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Paketi Hazırla ve İndir' }).click()]);
+  const donem = isoDate(-1, 1).slice(0, 7);
+  const adlar = Object.keys(unzipSync(new Uint8Array(fs.readFileSync(await indirilen.path()))));
+  assert.ok(adlar.some((x) => /^Fisler_.*\.xlsx$/.test(x)), adlar.join());
+  for (const x of [`e-Faturalar_Gelen_${donem}.xlsx`, `e-Faturalar_Giden_${donem}.xlsx`, `KDV_Ozeti_${donem}.xlsx`]) assert.ok(adlar.includes(x), adlar.join());
+  assert.ok(backend.db.receipts.every((r) => !r.muhasebe_gonderildi_at), 'onaysız işaretlenmemeli');
+  await page.getByRole('button', { name: 'Evet, 1 Fişi İşaretle' }).click();
+  await gorunur(page, '1 fiş gönderildi olarak işaretlendi');
+  assert.equal(backend.db.receipts.filter((r) => r.muhasebe_gonderildi_at).length, 1);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('yeni fiş: birden fazla dosya sırayla okunur, kaydedince sıradaki açılır; telefon taslağı alınır', async (b) => {
+  let n = 0;
+  const tarih = isoDate(0, 1).split('-').reverse().join('.');
+  const analyze = () => ({ firmaAdi: `FİRMA ${++n}`, tarih, toplamTutar: 100 * n, kdvYuzde1: 0, kdvYuzde10: 0, kdvYuzde20: 16.67 * n, kategori: 'market' });
+  // FİRMA 2 için kullanıcı daha önce akaryakıt seçmiş
+  const { page, backend, errors, close } = await open(b, { receipts: [receipt('e', 'FİRMA 2', isoDate(-2, 1), 50, { kategori: 'akaryakıt' })], extras: [], analyze }, 'fisler/yeni/');
+  const foto = path.join(__dirname, 'fixtures', 'fis.jpg');
+  await page.locator('input[type="file"]').setInputFiles([foto, foto]);
+  await gorunur(page, 'Sıradaki Fişler (2)');
+  await page.getByRole('button', { name: /^FİRMA 2/ }).first().waitFor();
+  assert.equal(await page.locator('#firmaAdi').inputValue(), 'FİRMA 1');
+  await page.getByRole('button', { name: 'Kaydet ve Sonrakine Geç' }).click();
+  await page.waitForFunction(() => document.querySelector('#firmaAdi')?.value === 'FİRMA 2');
+  // Dosya sürüklenip bırakılır: sıraya eklenir, açık form değişmez
+  await page.evaluate((b64) => {
+    const veri = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([veri], 'surukle.jpg', { type: 'image/jpeg' }));
+    document.querySelector('#receipt-form').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, fs.readFileSync(foto).toString('base64'));
+  await page.getByRole('button', { name: /^FİRMA 3/ }).first().waitFor();
+  await page.getByRole('button', { name: 'Kaydet ve Sonrakine Geç' }).click();
+  await page.waitForFunction(() => document.querySelector('#firmaAdi')?.value === 'FİRMA 3');
+  await page.getByRole('button', { name: 'Kaydet, Yenisini Ekle' }).click();
+  await page.waitForFunction(() => document.querySelector('#firmaAdi')?.value === '');
+  const yeni = backend.db.receipts.filter((r) => r.id !== 'e').map((r) => [r.firma_adi, r.kategori]).sort();
+  assert.deepEqual(yeni, [['FİRMA 1', 'market'], ['FİRMA 2', 'akaryakıt'], ['FİRMA 3', 'market']]);
+  // Telefondaki okunmuş taslak
+  const yol = Object.keys(Object.fromEntries(backend.storage))[0];
+  backend.db.receipt_drafts.push({ id: 't1', created_at: isoDate(0, 1), image_path: yol, status: 'ready', scheduled_for: null, error: null, result: { ...analyze(), firmaAdi: 'TELEFON FİŞİ' } });
+  await page.goto(`${APP}fisler/yeni/`, { waitUntil: 'networkidle' });
+  await gorunur(page, 'Telefonunuzda onay bekleyen 1 fiş var');
+  await page.getByRole('button', { name: 'Buraya Al' }).click();
+  await page.waitForFunction(() => document.querySelector('#firmaAdi')?.value === 'TELEFON FİŞİ');
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await page.waitForURL(/fisler\/$/);
+  await page.waitForTimeout(500);
+  assert.ok(backend.db.receipts.some((r) => r.firma_adi === 'TELEFON FİŞİ'));
+  assert.equal(backend.db.receipt_drafts.length, 0, 'kaydedilen taslak telefondan kalkmalı');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('⌘K: fiş, ürün, firma ve e-Fatura aranır; toplu kategori', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: fisler(), extras: [], efatura, tables: { receipt_items: [{ id: 'k', receipt_id: 'a', ad: 'SİYAH TONER 85A' }] } }, 'efaturalar/');
+  await gorunur(page, 'ÖRNEK LTD. ŞTİ.');
+  const ara = page.getByRole('dialog').getByRole('searchbox');
+  await page.keyboard.press('Control+k');
+  await ara.fill('örnek');
+  await page.getByRole('option', { name: /ÖRNEK LTD/ }).first().waitFor();
+  await ara.fill('toner');
+  await page.getByRole('option', { name: /MİGROS/ }).first().waitFor();
+  await ara.fill('opet');
+  await page.getByRole('option', { name: /OPET/ }).first().waitFor();
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/fisler\/detay\/\?id=b/);
+  await page.goto(`${APP}fisler/?ara=toner`, { waitUntil: 'networkidle' });
+  await gorunur(page, /içindeki ürünlerden bulundu: SİYAH TONER 85A/);
+  await page.getByRole('checkbox', { name: 'MİGROS TİCARET A.Ş. seç' }).click({ force: true });
+  await page.locator('main').getByRole('button', { name: 'Kategori', exact: true }).last().click();
+  await page.getByRole('menuitem', { name: 'Ofis Gideri' }).click();
+  await gorunur(page, '1 fiş Ofis Gideri yapıldı');
+  assert.equal(backend.db.receipts.find((r) => r.id === 'a').kategori, 'ofis gideri');
   assert.deepEqual(errors, []);
   await close();
 });

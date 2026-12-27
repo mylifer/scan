@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Chip, ListBox, SearchField, Select, Skeleton, Table, toast } from "@heroui/react";
+import { Adresli } from "@/components/layout/adresli";
 import { PageHeader } from "@/components/layout/page-header";
 import { filterFirmsByName, getFirmMergeSuggestions, loadFirmList, type FirmGroup, type FirmListItem } from "@/lib/firms";
 import { FirmMergeDialog } from "./firm-merge-dialog";
@@ -18,11 +19,11 @@ const PAGE_SIZE = 50;
 
 type SortOption = "total" | "count" | "name" | "date";
 
-export function FirmsView() {
+export function FirmsView({ ara = "" }: { ara?: string }) {
   const [firms, setFirms] = useState<FirmListItem[]>([]);
   const [allReceipts, setAllReceipts] = useState<ReceiptRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(ara);
   const [sortOption, setSortOption] = useState<SortOption>("total");
   const [page, setPage] = useState(0);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
@@ -313,4 +314,8 @@ export function FirmsView() {
       />
     </div>
   );
+}
+
+export function FirmsPage() {
+  return <Adresli>{(p) => <FirmsView ara={p("ara")} />}</Adresli>;
 }

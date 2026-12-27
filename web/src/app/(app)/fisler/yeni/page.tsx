@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ReceiptForm } from "@/components/receipts/receipt-form";
+import { NewReceiptsPage } from "@/components/receipts/new-receipts";
 
 export const metadata: Metadata = { title: "Yeni Fiş Ekle · Fiş Tarayıcı" };
 
 export default function Page() {
-  return <ReceiptForm />;
+  return <NewReceiptsPage />;
 }

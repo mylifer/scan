@@ -35,6 +35,9 @@ function filterRows(rows, sp) {
         const ids = v.slice(4, -1).split(',').map((x) => x.replace(/"/g, ''));
         if (!ids.includes(String(r[k]))) return false;
       }
+      if (v === 'is.null' && r[k] !== null && r[k] !== undefined) return false;
+      if (v === 'not.is.null' && (r[k] === null || r[k] === undefined)) return false;
+      if (v.startsWith('imatch.') && !new RegExp(v.slice(7), 'i').test(String(r[k]))) return false;
       if (v.startsWith('gte.') && !(String(r[k]) >= v.slice(4))) return false;
       if (v.startsWith('lt.') && !(String(r[k]) < v.slice(3))) return false;
     }
@@ -105,6 +108,10 @@ async function installBackend(page, opts = {}) {
       // Bilinmeyen tablo (ör. 008/009 kurulumu yapılmamış): gerçek Supabase gibi PGRST205; uygulama eski davranışa düşer
       if (!state.db[t]) return json(route, { code: 'PGRST205', message: `Could not find the table 'public.${t}' in the schema cache` }, 404);
       const single = (req.headers()['accept'] || '').includes('pgrst.object');
+      if (m === 'HEAD') {
+        const adet = filterRows(state.db[t], url.searchParams).length;
+        return route.fulfill({ status: 200, body: '', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-range': `*/${adet}` } });
+      }
       if (m === 'GET') {
         // Mükerrer kontrolü (or=...) gerçek filtreyi taklit etmez; boş döner
         if (url.searchParams.get('or')) return json(route, opts.or ? opts.or(state.db[t]) : []);

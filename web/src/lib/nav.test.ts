@@ -8,7 +8,7 @@ describe("nav", () => {
     expect(titleForPath("/vergi-takvimi")).toBe("Vergi Takvimi");
     expect(titleForPath("/")).toBe("Fişler");
   });
-  it("8 menü öğesi var", () => expect(NAV_ITEMS).toHaveLength(8));
+  it("11 menü öğesi var", () => expect(NAV_ITEMS).toHaveLength(11));
 });
 
 describe("@shared", () => {

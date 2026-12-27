@@ -5,7 +5,9 @@ import { SidebarTrigger } from "@/components/layout/sidebar-shell";
 import { titleForPath } from "@/lib/nav";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
-import { Breadcrumbs, Separator } from "@heroui/react";
+import { Breadcrumbs, Button, Separator } from "@heroui/react";
+import { Search } from "lucide-react";
+import { aramayiAc } from "@/components/layout/command-palette";
 
 export function AppHeader() {
   const title = titleForPath(usePathname());
@@ -17,6 +19,9 @@ export function AppHeader() {
         <Breadcrumbs.Item className="font-medium text-foreground">{title}</Breadcrumbs.Item>
       </Breadcrumbs>
       <div className="ml-auto flex items-center gap-1">
+        <Button variant="ghost" size="sm" isIconOnly aria-label="Arama penceresini aç" className="md:hidden" onPress={aramayiAc}>
+          <Search className="size-4" />
+        </Button>
         <ThemeToggle />
         <UserMenu />
       </div>

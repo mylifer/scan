@@ -65,3 +65,6 @@ export async function analyzeReceiptFile(file: File, signal?: AbortSignal): Prom
 
   return parseReceiptJson(data.text);
 }
+
+/** Fiş olarak okunabilen dosya: fotoğraf ya da PDF */
+export const fisDosyasiMi = (f: File) => f.type.startsWith("image/") || f.type === "application/pdf";
