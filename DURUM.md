@@ -38,5 +38,8 @@
 ## Sıradaki adım
 
 - 1.67.1'i onay gelince yayın dalına göndermek (web ve iPhone güncellemesi).
+  Son commit `[skip ci]` taşırsa yayın iş akışları çalışmaz: göndermeden önce üstüne işaretsiz bir commit gelmeli.
+- Kaydettikten sonra boş kalan ekran tarayıcı testinde görüldü ve düzeltildi; gerçek iPhone'da olup olmadığı
+  bilinmiyor, 1.67.1'den sonra kullanıcıya sorulmalı.
 - 1.67.0 (derleme 11) 27 Aralık'ta Apple'a gönderildi. Kullanıcıdan TestFlight'tan güncelleyip iCloud
   yedeğini denemesi istendi; sonucunu beklemek.
