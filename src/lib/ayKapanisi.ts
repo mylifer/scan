@@ -4,7 +4,7 @@ import { ayAdiYil } from './devredenKdv';
 import { fisTutarsizligi } from './fisTutarlilik';
 import { kdvAyAyrintisi } from './kdvAy';
 import type { OncekiFaturalar } from './kdvDonemi';
-import { findDuplicateGroups, invalidTaxIdRows } from './receiptExtras';
+import { hataliVknler, mukerrerGruplari } from './kontrol';
 
 /** Ay kapanışı: beyannameden önce tamamlanacak işler tek listede (mobil ve web ortak) */
 export type KapanisAnahtari = 'taslak' | 'mukerrer' | 'tutar' | 'vkn' | 'gonderilmemis' | 'efatura' | 'devreden';
@@ -49,9 +49,9 @@ export function ayKapanisi(g: KapanisGirdisi): { isler: KapanisIsi[]; kalan: num
   const l = ayrinti.listeler;
   // Yalnızca bu dönemin fişleri: süresi dolanlar beyana girmediği için listelenmez
   const donem = [...Object.values(l.fisler).flat(), ...l.eslesen, ...l.kdvDisi];
-  const gruplar = findDuplicateGroups(donem);
+  const gruplar = mukerrerGruplari(donem);
   const mukerrer = gruplar.flat();
-  const vkn = invalidTaxIdRows(donem);
+  const vkn = hataliVknler(donem);
   const tutarsiz = donem.filter((r) => fisTutarsizligi(r));
   // KDV fazlaysa bir rakam kesin yanlıştır; azsa fişte KDV'siz ürün olabilir (yalnızca bilgi)
   const kesinYanlis = tutarsiz.some((r) => fisTutarsizligi(r)?.yon === 'fazla');

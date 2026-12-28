@@ -6,6 +6,8 @@ import { AyGezgini } from '../components/AyGezgini';
 import { ListRow, ListSection } from '../components/ui/List';
 import { useHaric } from '../hooks/useHaric';
 import { useUserExtras } from '../hooks/useUserExtras';
+import { showActionSheet } from '../lib/actionSheet';
+import { showAlert } from '../lib/alert';
 import { ayKapanisi, KAPANIS_LISTE_ADI, type KapanisAnahtari, type KapanisIsi } from '../lib/ayKapanisi';
 import { beyanDonemi, beyanDurumu } from '../lib/beyan';
 import { ayAdiYil } from '../lib/devredenKdv';
@@ -13,10 +15,16 @@ import { errorMessage } from '../lib/errors';
 import { ayEkle } from '../lib/kdvAy';
 import type { KdvDonemi } from '../lib/kdvDonemi';
 import { fisListesi, kdvListeSec } from '../lib/kdvListe';
+import { kontrolMaddeleri, type KontrolMaddesi, sorunDegilAciklamasi, sorunDegilYaz } from '../lib/kontrol';
 import { todayIso } from '../lib/taxCalendar';
 import { type as t, useTheme } from '../lib/theme';
+import { showToast } from '../lib/toast';
 import { kdvDonemiYukle } from '../services/efatura/kdvDonemi';
 import { listDrafts } from '../services/supabase/draftsRepository';
+import { isaretleReceipts } from '../services/supabase/receiptsRepository';
+
+/** İşlem menüsünde tek tek gösterilen uyarı sayısı; fazlası için "Hepsi" ya da fişin kendisi */
+const EN_COK_MADDE = 6;
 
 const SIMGE: Record<KapanisAnahtari, { sf: string; ion: string }> = {
   taslak: { sf: 'square.stack.3d.up.fill', ion: 'layers' },
@@ -74,10 +82,41 @@ export default function AyKapanisiScreen() {
     else if (is.anahtar === 'efatura') {
       if (is.durum === 'tamam') router.navigate('/efatura');
       else void yukle();
-    } else {
-      kdvListeSec(fisListesi(KAPANIS_LISTE_ADI[is.anahtar] ?? is.baslik, is.fisler, is.aciklama));
-      router.push('/kdv-liste');
+    } else if (is.anahtar === 'mukerrer' || is.anahtar === 'vkn') kontrolMenusu(is);
+    else fisleriGor(is);
+  }
+
+  function fisleriGor(is: KapanisIsi) {
+    kdvListeSec(fisListesi(KAPANIS_LISTE_ADI[is.anahtar] ?? is.baslik, is.fisler, is.aciklama));
+    router.push('/kdv-liste');
+  }
+
+  /** Veri kontrolü: fişlere bakılır ya da uyarı "sorun değil" diye kapatılır */
+  function kontrolMenusu(is: KapanisIsi) {
+    const maddeler = kontrolMaddeleri(is.fisler).filter((m) => m.tur === is.anahtar);
+    showActionSheet({
+      title: is.baslik,
+      message: sorunDegilAciklamasi(maddeler),
+      options: [
+        { label: 'Fişleri Gör', onPress: () => fisleriGor(is) },
+        ...(maddeler.length === 1
+          ? [{ label: 'Sorun Değil', onPress: () => void sorunDegil(maddeler) }]
+          : [
+              ...maddeler.slice(0, EN_COK_MADDE).map((m) => ({ label: `Sorun Değil: ${m.baslik}`, onPress: () => void sorunDegil([m]) })),
+              { label: `Hepsi Sorun Değil (${maddeler.length})`, onPress: () => void sorunDegil(maddeler) },
+            ]),
+      ],
+    });
+  }
+
+  async function sorunDegil(maddeler: KontrolMaddesi[]) {
+    try {
+      await sorunDegilYaz(maddeler, isaretleReceipts);
+      showToast(`${maddeler.length} uyarı kapatıldı`);
+    } catch (e) {
+      showAlert('Kaydedilemedi', errorMessage(e));
     }
+    await yukle();
   }
 
   return (

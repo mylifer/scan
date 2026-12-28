@@ -2,7 +2,7 @@ import { receiptImageName, round2, trDateToIso } from "@shared/lib/format";
 import { ayEkle } from "@shared/lib/kdvAy";
 import { kdvFisleriGetir } from "@shared/lib/kdvDonemi";
 import { setCustomCategories } from "@shared/lib/categories";
-import { type FisIsareti, isaretGruplari } from "@shared/lib/fisIsareti";
+import { type FisIsareti, isaretGruplari, type KontrolIsareti } from "@shared/lib/fisIsareti";
 import { duplicateLevel } from "@shared/lib/receiptExtras";
 import { kategoriyiUygula } from "@shared/lib/search";
 import { chunks, extraColumns, kalemleriKaydet, kalemleriSifirla, toRecord } from "@shared/services/supabase/receiptRows";
@@ -249,7 +249,7 @@ export async function markReceiptsSent(ids: string[], sent: boolean, gun?: strin
  * Etiketler önce veritabanından okunur: ekrandaki liste eskiyse sonradan eklenen etiketler silinmesin.
  * @returns değişen fiş sayısı
  */
-export async function isaretleReceipts(ids: string[], isaret: FisIsareti, acik: boolean): Promise<number> {
+export async function isaretleReceipts(ids: string[], isaret: FisIsareti | KontrolIsareti, acik: boolean): Promise<number> {
   const rows: { id: string; etiketler: string[] }[] = [];
   for (const part of chunks(ids)) {
     const { data, error } = await supabase.from(TABLE).select("id,etiketler").in("id", part);

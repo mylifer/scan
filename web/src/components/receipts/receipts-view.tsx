@@ -5,7 +5,7 @@ import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, type IsaretFiltresi,
 import { kdvDisiToplam } from "@shared/lib/kisisel";
 import { formatTL, isoToTrDate } from "@shared/lib/format";
 import { periodRange, stepPeriod, switchMode, type Period } from "@shared/lib/period";
-import { findDuplicateGroups, invalidTaxIdRows } from "@shared/lib/receiptExtras";
+import { hataliVknler, kontrolMaddeleri, type KontrolMaddesi, mukerrerGruplari } from "@shared/lib/kontrol";
 import { receiptMatcher } from "@shared/lib/search";
 import { matchesSentFilter, sentDateShort, sentFilterLabel, sentMonthGroups, sentMonthLabel, type SentFilter } from "@shared/lib/sentFilter";
 import { isSent, summarizeReceipts } from "@shared/lib/summary";
@@ -38,6 +38,7 @@ import { Alert, AlertDialog, Button, Card, Checkbox, Chip, Dropdown, Header, Lab
 import { buttonVariants } from "@heroui/styles";
 import { SendDialog } from "@/components/closing/send-dialog";
 import { SentDateDialog } from "@/components/closing/sent-date-dialog";
+import { SorunDegilDialog } from "@/components/closing/sorun-degil-dialog";
 import { KategoriMenusu } from "@/components/expenses/kategori-sec";
 import { useKalemArama } from "@/hooks/use-kalem-arama";
 import { deleteReceipt, isaretleReceipts, listReceipts, loadCustomCategories, markReceiptsSent, updateReceiptsCategory } from "@/lib/receipts";
@@ -71,6 +72,8 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
   const [sentFilter, setSentFilter] = useState<SentFilter>(suzgec.gonderim === "unsent" ? "unsent" : "all");
   const [gonder, setGonder] = useState(false);
   const [gunSec, setGunSec] = useState(false);
+  /** "Sorun Değil" penceresinde seçilecek uyarılar */
+  const [kapat, setKapat] = useState<KontrolMaddesi[] | null>(null);
   /** Fişlerin içindeki ürünlerde bulunanlar ("toner") */
   const kalemler = useKalemArama(query);
   const [isaretFiltresi, setIsaretFiltresi] = useState<IsaretFiltresi>("all");
@@ -105,9 +108,9 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
   const rows = useMemo(() => (loading ? [] : (loaded?.rows ?? [])), [loading, loaded]);
   // Seçili dönemdeki veri sorunları: kontrol hanesi tutmayan VKN/TCKN ve aynı fişin iki kaydı (KDV'yi iki kez düşürür)
   const sorunlar = useMemo(() => {
-    const gruplar = findDuplicateGroups(rows);
+    const gruplar = mukerrerGruplari(rows);
     return {
-      vkn: new Set(invalidTaxIdRows(rows).map((r) => r.id)),
+      vkn: new Set(hataliVknler(rows).map((r) => r.id)),
       mukerrer: new Set(gruplar.flat().map((r) => r.id)),
       grup: gruplar.length,
     };
@@ -641,6 +644,9 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
                   Hatalı VKN ({sorunlar.vkn.size})
                 </Button>
               )}
+              <Button size="sm" variant="secondary" onPress={() => setKapat(kontrolMaddeleri(rows).filter((m) => !aktifSorun || m.tur === aktifSorun))}>
+                Sorun Değil
+              </Button>
               {aktifSorun && (
                 <Button
                   size="sm"
@@ -1007,6 +1013,7 @@ export function ReceiptsView({ suzgec = {} }: { suzgec?: FisSuzgeci }) {
           }}
         />
       ) : null}
+      {kapat ? <SorunDegilDialog maddeler={kapat} onClose={() => setKapat(null)} onDone={() => setReloadTick((t) => t + 1)} /> : null}
       {gonder ? <SendDialog onClose={() => setGonder(false)} onSent={() => setReloadTick((t) => t + 1)} /> : null}
 
       {/* Silme Onay Modalı */}

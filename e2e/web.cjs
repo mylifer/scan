@@ -319,6 +319,35 @@ test('muhasebeciye gönder: ay kapanışından tek pakette iner, işaretleme anc
   await close();
 });
 
+test('kontrol uyarısı: seçilenler "sorun değil" diye kapatılır, geri alınır, ay kapanışında da kapanır', async (b) => {
+  const cift = (ad, tarih) => [1, 2].map((i) => receipt(`${ad}${i}`, ad, tarih, 100, { fis_no: '7' }));
+  const receipts = [...cift('AAA', isoDate(-1, 10)), ...cift('BBB', isoDate(-1, 11)), receipt('v', 'VKNLİ', isoDate(-1, 12), 50, { vkn: '3900383668' })];
+  const { page, backend, errors, close } = await open(b, { receipts, extras: [], or: (r) => r, efatura });
+  const etiketli = (e) => backend.db.receipts.filter((r) => r.etiketler?.includes(e)).map((r) => r.id).sort();
+  await gorunur(page, /2 grup fiş aynı tarih/);
+  await page.getByRole('button', { name: 'Sorun Değil' }).click();
+  const pencere = page.getByRole('dialog');
+  await pencere.getByText(/^BBB/).click();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-w-sorundegil.png` });
+  await pencere.getByRole('button', { name: 'Uyarıyı Kapat (2)' }).click();
+  await gorunur(page, /1 grup fiş aynı tarih/);
+  assert.deepEqual(etiketli('mükerrer değil'), ['AAA1', 'AAA2']);
+  assert.deepEqual(etiketli('VKN kontrol edildi'), ['v']);
+  await page.getByRole('button', { name: 'Geri Al' }).click();
+  await gorunur(page, /2 grup fiş aynı tarih/);
+  assert.deepEqual([...etiketli('mükerrer değil'), ...etiketli('VKN kontrol edildi')], []);
+  // Ay kapanışında aynı karar verilir; fişler sayfasındaki uyarı da kapanır
+  await page.goto(`${APP}ay-kapanisi/`, { waitUntil: 'networkidle' });
+  await page.getByRole('row', { name: /iki kez kaydedilmiş/ }).getByRole('button', { name: 'Sorun Değil' }).click();
+  await pencere.getByRole('button', { name: 'Uyarıyı Kapat (2)' }).click();
+  await gorunur(page, 'Mükerrer fiş yok');
+  await page.goto(`${APP}fisler/`, { waitUntil: 'networkidle' });
+  await gorunur(page, /1 fişte VKN\/TCKN geçerli değil/);
+  assert.equal(await page.getByText(/grup fiş aynı tarih/).count(), 0);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('gönderim günü: geç işaretlenen fişe gerçek gün verilir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: [receipt('g', 'ESKİ FİRMA', isoDate(-2, 3), 100)], extras: [] });
   await page.getByRole('checkbox', { name: 'ESKİ FİRMA seç' }).click({ force: true });

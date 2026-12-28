@@ -7,6 +7,7 @@ import { ayAdiYil } from "@shared/lib/devredenKdv";
 import { haricKumesi } from "@shared/lib/haricFaturalar";
 import { ayEkle } from "@shared/lib/kdvAy";
 import type { KdvDonemi } from "@shared/lib/kdvDonemi";
+import { kontrolMaddeleri, type KontrolMaddesi } from "@shared/lib/kontrol";
 import { fisListesi, type KdvListe } from "@shared/lib/kdvListe";
 import { todayIso } from "@shared/lib/taxCalendar";
 import { Send } from "lucide-react";
@@ -19,6 +20,7 @@ import { taslakSayisi } from "@/lib/drafts";
 import { kdvDonemiYukle } from "@/lib/kdv-donemi";
 import { useUserExtras } from "@/lib/user-extras";
 import { SendDialog } from "./send-dialog";
+import { SorunDegilDialog } from "./sorun-degil-dialog";
 
 const EYLEM: Record<KapanisIsi["anahtar"], string> = {
   taslak: "Taslakları Aç",
@@ -40,6 +42,7 @@ export function ClosingView() {
   const [d, setD] = useState<{ ay: string; donem: KdvDonemi | null; taslak: number | null; hata: string | null } | null>(null);
   const [liste, setListe] = useState<KdvListe | null>(null);
   const [gonder, setGonder] = useState(false);
+  const [kapat, setKapat] = useState<KontrolMaddesi[] | null>(null);
   const { extras } = useUserExtras();
 
   useEffect(() => {
@@ -118,9 +121,16 @@ export function ClosingView() {
                     </Table.Cell>
                     <Table.Cell className="text-right">
                       {is.durum === "tamam" ? null : (
-                        <Button size="sm" variant="secondary" onPress={() => ac(is)}>
-                          {EYLEM[is.anahtar]}
-                        </Button>
+                        <div className="flex justify-end gap-2">
+                          {is.anahtar === "mukerrer" || is.anahtar === "vkn" ? (
+                            <Button size="sm" variant="ghost" onPress={() => setKapat(kontrolMaddeleri(is.fisler).filter((m) => m.tur === is.anahtar))}>
+                              Sorun Değil
+                            </Button>
+                          ) : null}
+                          <Button size="sm" variant="secondary" onPress={() => ac(is)}>
+                            {EYLEM[is.anahtar]}
+                          </Button>
+                        </div>
                       )}
                     </Table.Cell>
                   </Table.Row>
@@ -133,6 +143,7 @@ export function ClosingView() {
       <p className="text-sm text-muted">Liste yalnızca hatırlatmadır; hiçbir fişi kendiliğinden değiştirmez. Taslak sayısı bütün aylar içindir.</p>
 
       {liste ? <KdvListeDialog liste={liste} onClose={() => setListe(null)} /> : null}
+      {kapat ? <SorunDegilDialog maddeler={kapat} onClose={() => setKapat(null)} onDone={() => setTur((t) => t + 1)} /> : null}
       {gonder ? <SendDialog onClose={() => setGonder(false)} onSent={() => setTur((t) => t + 1)} /> : null}
     </div>
   );

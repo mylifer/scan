@@ -19,6 +19,11 @@ export const FAALIYET_KISMEN = 'kısmen faaliyet dışı';
 export const KISMEN_ETIKETI = 'Kısmen faaliyet dışı';
 export const KDV_DISI = 'KDV dışı';
 export type FisIsareti = typeof FAALIYET_DISI | typeof KDV_DISI;
+/** Veri kontrolü uyarısına "Sorun Değil" denmiş (bkz. kontrol.ts); hiçbir hesabı değiştirmez */
+export const MUKERRER_DEGIL = 'mükerrer değil';
+export const VKN_ONAYLI = 'VKN kontrol edildi';
+export type KontrolIsareti = typeof MUKERRER_DEGIL | typeof VKN_ONAYLI;
+type Isaret = FisIsareti | KontrolIsareti;
 
 /** Ekranlarda görünen adlar */
 export const ISARET_ETIKETLERI: Record<FisIsareti, string> = {
@@ -32,13 +37,13 @@ const ayni = (a: string, b: string) => normalizeForSearch(a) === normalizeForSea
 
 const etiketli = (r: Etiketli, etiket: string) => !!r.etiketler?.some((t) => ayni(t, etiket));
 
-export const isaretli = (r: Etiketli, isaret: FisIsareti) => etiketli(r, isaret);
+export const isaretli = (r: Etiketli, isaret: Isaret) => etiketli(r, isaret);
 
 /** Fişin yalnızca bazı kalemleri faaliyet dışı */
 export const kismenFaaliyetDisi = (r: Etiketli) => !isaretli(r, FAALIYET_DISI) && etiketli(r, FAALIYET_KISMEN);
 
 /** İşaretli ya da (faaliyet dışı için) kısmen işaretli: süzgeçte görünür ve "Kaldır" ile temizlenebilir */
-export const isaretiVar = (r: Etiketli, isaret: FisIsareti) => isaretli(r, isaret) || (isaret === FAALIYET_DISI && kismenFaaliyetDisi(r));
+export const isaretiVar = (r: Etiketli, isaret: Isaret) => isaretli(r, isaret) || (isaret === FAALIYET_DISI && kismenFaaliyetDisi(r));
 
 /** Kişisel kısmı ayrılmış fişin rozeti */
 export const KISISEL_ETIKETI = 'Bir kısmı kişisel';
@@ -51,20 +56,23 @@ export const isaretAdlari = (r: Etiketli & Partial<Pick<ReceiptRecord, 'toplam_t
   ...(isaretli(r, FAALIYET_DISI) ? [ISARET_ETIKETLERI[FAALIYET_DISI]] : kismenFaaliyetDisi(r) ? [KISMEN_ETIKETI] : []),
 ];
 
+/** Uygulamanın kendi koyduğu işaret mi (kullanıcının etiketi değil) */
+export const ozelEtiket = (etiket: string) => [KDV_DISI, FAALIYET_DISI, FAALIYET_KISMEN, MUKERRER_DEGIL, VKN_ONAYLI].some((i) => ayni(etiket, i));
+
 /** İşaretler dışındaki etiketler */
-export const digerEtiketler = (r: Etiketli): string[] => (r.etiketler ?? []).filter((t) => ![KDV_DISI, FAALIYET_DISI, FAALIYET_KISMEN].some((i) => ayni(t, i)));
+export const digerEtiketler = (r: Etiketli): string[] => (r.etiketler ?? []).filter((t) => !ozelEtiket(t));
 
 /** Okuma sırasındaki faaliyet kontrolünün sonucuna karşılık gelen etiket */
 export const durumEtiketi = (durum: FaaliyetDurumu) => (durum === 'tam' ? FAALIYET_DISI : durum === 'kismi' ? FAALIYET_KISMEN : null);
 
 /** İşareti ekler ya da kaldırır; diğer etiketler korunur. İşaret başa yazılır (etiket sayısı sınırında düşmesin). */
-export function isaretle(etiketler: readonly string[], isaret: FisIsareti, acik: boolean): string[] {
+export function isaretle(etiketler: readonly string[], isaret: Isaret, acik: boolean): string[] {
   const kalan = etiketler.filter((t) => !ayni(t, isaret) && !(isaret === FAALIYET_DISI && ayni(t, FAALIYET_KISMEN)));
   return acik ? [isaret, ...kalan] : kalan;
 }
 
 /** Toplu işaretlemede değişecek fişler, yeni etiket listesi aynı olanlar birlikte (az istekle yazmak için) */
-export function isaretGruplari(rows: readonly { id: string; etiketler: string[] }[], isaret: FisIsareti, acik: boolean): { etiketler: string[]; ids: string[] }[] {
+export function isaretGruplari(rows: readonly { id: string; etiketler: string[] }[], isaret: Isaret, acik: boolean): { etiketler: string[]; ids: string[] }[] {
   const gruplar = new Map<string, { etiketler: string[]; ids: string[] }>();
   for (const r of rows) {
     if (acik ? isaretli(r, isaret) : !isaretiVar(r, isaret)) continue;

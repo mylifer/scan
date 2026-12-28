@@ -131,12 +131,23 @@ test('ay kapanışı: bekleyen işler listelenir; tahmini kâr hesaplanır', asy
   const ay = isoDate(-1, 10);
   const efatura = (body) => ({ body: { faturalar: [{ ettn: body.yon + body.baslangic, belgeNo: 'X', tarih: body.baslangic, unvan: 'X', vkn: '1', tutar: body.yon === 'giden' ? 1200 : 600, paraBirimi: 'TRY', profil: 'TEMELFATURA', tip: 'SATIS', kdv: body.yon === 'giden' ? 200 : 100, matrah: body.yon === 'giden' ? 1000 : 500 }] } });
   const cift = [receipt('x1', 'ÇİFT FİŞ', ay, 100, { fis_no: '7', vkn: '1' }), receipt('x2', 'ÇİFT FİŞ', ay, 100, { fis_no: '7', vkn: '1' })];
-  const { page, errors, close } = await open(b, { receipts: cift, extras: [], efatura, or: (r) => r }, 'ay-kapanisi');
+  const { page, backend, errors, close } = await open(b, { receipts: cift, extras: [], efatura, or: (r) => r }, 'ay-kapanisi');
   const text = await gorunen(page);
   assert.ok(/fiş iki kez kaydedilmiş olabilir/.test(text) && text.includes('2 fiş muhasebeciye gönderilmedi') && text.includes('Devreden KDV girilmedi'), text);
   await page.getByText(/iki kez kaydedilmiş/).click();
+  await page.getByText('Fişleri Gör', { exact: true }).click();
   await page.waitForTimeout(800);
   assert.equal(await page.getByText('ÇİFT FİŞ').filter({ visible: true }).count(), 2, 'mükerrer olabilecek iki fiş');
+  // Sorun değil: uyarı kapanır, karar fişlerde saklanır
+  await page.goBack();
+  await page.waitForTimeout(800);
+  await page.getByText(/iki kez kaydedilmiş/).click();
+  await page.waitForTimeout(400);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-sorundegil.png` });
+  await page.getByText('Sorun Değil', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  assert.match(await gorunen(page), /Mükerrer fiş yok/);
+  assert.ok(backend.db.receipts.every((r) => r.etiketler.includes('mükerrer değil')));
   await page.goto(`${APP}kar`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
   const n = new Date().getMonth() + 1;

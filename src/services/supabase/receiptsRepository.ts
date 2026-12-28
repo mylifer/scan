@@ -3,7 +3,7 @@ import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { receiptImageName, round2, trDateToIso } from '../../lib/format';
-import { type FisIsareti, isaretGruplari } from '../../lib/fisIsareti';
+import { type FisIsareti, isaretGruplari, type KontrolIsareti, MUKERRER_DEGIL, VKN_ONAYLI } from '../../lib/fisIsareti';
 import { duplicateLevel } from '../../lib/receiptExtras';
 import { type PeriodSummary, summarizeReceipts } from '../../lib/summary';
 import { kategoriyiUygula } from '../../lib/search';
@@ -215,7 +215,7 @@ export async function getKnownTags(limit = 30): Promise<string[]> {
   const counts = new Map<string, number>();
   for (const row of data) {
     for (const tag of Array.isArray(row.etiketler) ? (row.etiketler as unknown[]) : []) {
-      if (typeof tag === 'string' && tag) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      if (typeof tag === 'string' && tag && tag !== MUKERRER_DEGIL && tag !== VKN_ONAYLI) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([t]) => t);
@@ -371,7 +371,7 @@ export async function markReceiptsSent(ids: string[], sent: boolean, gun?: strin
  * Etiketler önce veritabanından okunur: ekrandaki liste eskiyse sonradan eklenen etiketler silinmesin.
  * @returns değişen fiş sayısı
  */
-export async function isaretleReceipts(ids: string[], isaret: FisIsareti, acik: boolean): Promise<number> {
+export async function isaretleReceipts(ids: string[], isaret: FisIsareti | KontrolIsareti, acik: boolean): Promise<number> {
   const rows: { id: string; etiketler: string[] }[] = [];
   for (const part of chunks(ids)) {
     const { data, error } = await supabase.from(TABLE).select('id,etiketler').in('id', part);
