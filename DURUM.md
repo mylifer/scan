@@ -8,8 +8,9 @@
 
 ## Şu an (28 Aralık 2026)
 
-- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.68.0** (telefon) ve **1.16.0** (web), 28 Aralık:
-  veri kontrolü uyarılarına "Sorun Değil" (`src/lib/kontrol.ts`).
+- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.69.0** (telefon) ve **1.17.0** (web), 28 Aralık:
+  "Gönderimler", muhasebeciye gönderilen fişlerin ay ay listesi (`src/lib/gonderimler.ts`). Paketin içindeki
+  e-Fatura listesi ve KDV özeti kaydedilmediği için listede yalnızca fişler var.
 - 1.66.1 (derleme 10) TestFlight'ta; kullanıcı açıldığını doğruladı. 1.66.0'ın (derleme 9) açılış çökmesi
   birbirine uymayan hazır iPhone parçalarındandı, artık sabitler (`yerelSurumler.test.ts`).
 - 1.67.0: iCloud yedeği (elle ve haftalık otomatik). Kurallar `AGENTS.md`, "iCloud backup".
@@ -35,9 +36,7 @@
 
 ## Sıradaki adım
 
-- **1.69.0 / web 1.17.0 (`a58929f`) hazır, yayın onayı bekliyor** (çalışma dalı `claude/focused-darwin-skx70w`): "Gönderimler",
-  muhasebeciye gönderilen fişlerin ay ay listesi (`src/lib/gonderimler.ts`). Paketin içindeki e-Fatura listesi ve
-  KDV özeti kaydedilmediği için listede yalnızca fişler var. Bütün testler geçti. Olası devam: bir ayın paketini yeniden indirme.
+- Olası devam (kullanıcı istemedi, öneri): Gönderimler'den bir ayın paketini yeniden indirme.
 - Yayınlarken son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
 - Kaydettikten sonra boş kalan ekran tarayıcı testinde görüldü ve düzeltildi; gerçek iPhone'da olup olmadığı
   bilinmiyor; 1.67.1 yayında, kullanıcıya sorulmalı.
