@@ -781,8 +781,11 @@ test('muhasebeciye gönderildi: toplu ve tek tek işaretlenir, dışa aktarımda
   // Tek fişin işaretini detaydan kaldır
   await page.getByText('MİGROS TİCARET A.Ş.').last().click();
   await page.waitForTimeout(1200);
+  assert.match(await gorunen(page), /Muhasebeciye gönderildi\s+\d+ \S+ \d{4}/, 'durum ve gün detayın üstünde yazmalı');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-durum.png` });
   await page.getByLabel('Muhasebeciye gönderildi', { exact: true }).click();
   await page.waitForTimeout(1200);
+  assert.match(await gorunen(page), /Muhasebeciye gönderilmedi/, 'işaret kalkınca durum da değişmeli');
   assert.equal(backend.db.receipts.find((r) => r.firma_adi === 'MİGROS TİCARET A.Ş.').muhasebe_gonderildi_at, null, 'işaret kaldırılmalı');
   // Geç işaretlenen fiş: gerçek gönderim günü seçilir; ileri gün kabul edilmez
   await page.getByText('Başka Bir Gün Gönderildi', { exact: true }).click();

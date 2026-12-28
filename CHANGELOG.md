@@ -19,6 +19,7 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 ## 1.67.1 · Web 1.15.1 — `82c3c39`
 - **Hatalı VKN artık kaydı durdurmuyor (telefon ve web):** geçersiz numara silinir, fiş VKN'siz kaydedilir ve bu, kayıt mesajında yazar. Yapay zekânın yanlış okuduğu numara forma hiç yazılmaz; okunamayan VKN toplu onayda da fişi bekletmez.
 - **Düzeltme (telefon uygulaması):** fiş kaydedildikten sonra ekran boş kalabiliyordu; "Kaydetmeden Çık" da aynı nedenle takılabiliyordu.
+- **Fiş sayfasında muhasebe durumu:** en üstte "Muhasebeciye gönderildi" ve günü ya da "Muhasebeciye gönderilmedi" yazar (telefonda bilgi en alttaydı, web'de yoktu).
 
 ## 1.67.0 — `56a2ad0`
 - **iCloud'a yedek (iPhone):** Ayarlar → Yedek'te bir kez iCloud Drive klasörü seçilir; "Tam Yedek Al" bundan sonra sormadan o klasöre koyar. "Başka Yere Kaydet" eski paylaşım menüsünü açar.

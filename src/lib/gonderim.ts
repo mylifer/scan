@@ -31,6 +31,14 @@ export const donemAciklamasi = (simdikiAy: string) =>
 
 type GonderilenFis = Pick<ReceiptRecord, 'tarih' | 'muhasebe_gonderildi_at'>;
 
+/** Gönderildiği gün, Türkiye saatiyle: "12 Ekim 2026" */
+export const gonderimGunuMetni = (at: string): string =>
+  new Date(at).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Fiş detayının üstündeki durum: "Muhasebeciye gönderildi · 12 Ekim 2026" */
+export const gonderimDurumu = (at: string | null | undefined): string =>
+  at ? `Muhasebeciye gönderildi · ${gonderimGunuMetni(at)}` : 'Muhasebeciye gönderilmedi';
+
 /** Seçilen günün kaydedilecek zamanı: bugünse şu an, geçmiş günse Türkiye saatiyle öğlen (gün ve ay her saat diliminde aynı kalsın) */
 export const gonderimAni = (gun: string, now = new Date()): string =>
   gun === todayIso(now) ? now.toISOString() : new Date(`${gun}T12:00:00+03:00`).toISOString();

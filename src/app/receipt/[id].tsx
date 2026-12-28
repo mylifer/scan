@@ -21,6 +21,7 @@ import { confirmIfDuplicate } from '../../lib/confirmDuplicate';
 import { confirmTutar } from '../../lib/confirmTutar';
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from '../../lib/fisIsareti';
 import { formatTL, parseAmount, round2, shortTrDate, trDateToIso } from '../../lib/format';
+import { gonderimDurumu, gonderimGunuMetni } from '../../lib/gonderim';
 import { haptics } from '../../lib/haptics';
 import { parseTags, tagsToInput, vknSilindiNotu } from '../../lib/receiptExtras';
 import { muhasebeyiEtkiler, YENIDEN_GONDER } from '../../lib/receiptForm';
@@ -270,9 +271,7 @@ export default function ReceiptDetailScreen() {
               description={`${formatTL(parseAmount(values.toplamTutar))} · ${shortTrDate(trDateToIso(values.tarih) ?? record.tarih)} · ${categoryMeta(values.kategori).label}`}
               onBack={() => router.back()}
               badge={
-                record.muhasebe_gonderildi_at ? (
-                  <Badge variant="secondary">Muhasebeye Gönderildi</Badge>
-                ) : undefined
+                <Badge variant={record.muhasebe_gonderildi_at ? 'success' : 'outline'}>{gonderimDurumu(record.muhasebe_gonderildi_at)}</Badge>
               }
               actions={
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -350,7 +349,7 @@ export default function ReceiptDetailScreen() {
                         </Text>
                         <Text style={{ fontFamily, fontSize: 12, color: st.mutedForeground }}>
                           {record.muhasebe_gonderildi_at
-                            ? `${sentLabel(record.muhasebe_gonderildi_at)} tarihinde işaretlendi`
+                            ? `${gonderimGunuMetni(record.muhasebe_gonderildi_at)} tarihinde işaretlendi`
                             : 'Henüz gönderilmedi'}
                         </Text>
                       </View>
@@ -405,6 +404,17 @@ export default function ReceiptDetailScreen() {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: 16, paddingBottom: 40 }}>
+        <ListSection>
+          <ListRow
+            title={record.muhasebe_gonderildi_at ? 'Muhasebeciye gönderildi' : gonderimDurumu(null)}
+            subtitle={record.muhasebe_gonderildi_at ? gonderimGunuMetni(record.muhasebe_gonderildi_at) : undefined}
+            icon={
+              record.muhasebe_gonderildi_at
+                ? { sf: 'checkmark.circle.fill', ion: 'checkmark-circle', color: theme.green }
+                : { sf: 'clock.fill', ion: 'time', color: theme.orange }
+            }
+          />
+        </ListSection>
         {record.image_path && <ReceiptPhoto uri={imageUrl} />}
         <ReceiptForm values={values} onChange={setValues} kalemler={kalemler} />
         <ReceiptItems kalemler={kalemler} toplamTutar={record.toplam_tutar} />
@@ -416,7 +426,7 @@ export default function ReceiptDetailScreen() {
           }>
           <ListRow
             title="Muhasebeciye Gönderildi"
-            subtitle={record.muhasebe_gonderildi_at ? sentLabel(record.muhasebe_gonderildi_at) : undefined}
+            subtitle={record.muhasebe_gonderildi_at ? gonderimGunuMetni(record.muhasebe_gonderildi_at) : undefined}
             icon={{ sf: 'paperplane.fill', ion: 'paper-plane', color: theme.green }}
             accessory={
               marking ? (
@@ -475,9 +485,4 @@ export default function ReceiptDetailScreen() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-/** "12 Ekim 2026" */
-function sentLabel(iso: string) {
-  return new Date(iso).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 }

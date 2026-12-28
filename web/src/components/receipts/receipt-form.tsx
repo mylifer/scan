@@ -4,6 +4,7 @@ import { getCategoryVisuals } from "@/components/category-badge";
 import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
 import { formatTL, isoToTrDate, parseAmount, round2, trDateToIso } from "@shared/lib/format";
+import { gonderimDurumu } from "@shared/lib/gonderim";
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from "@shared/lib/fisIsareti";
 import { gecerliVkn, parseTags, tagsToInput, vknSilindiNotu } from "@shared/lib/receiptExtras";
 import {
@@ -336,18 +337,25 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/fisler/" aria-label="Geri" className={buttonVariants({ variant: "outline", size: "sm", isIconOnly: true })}>
-            <ArrowLeft className="size-4" />
-          </Link>
-          <PageHeader
-            title={isEditing ? "Fişi Düzenle" : "Yeni Fiş Ekle"}
-            description={
-              isEditing
-                ? `${initialRecord?.firma_adi ?? ""} fişinin detayları`
-                : "Fotoğrafları ekleyin ya da bilgileri elle girin"
-            }
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3">
+            <Link href="/fisler/" aria-label="Geri" className={buttonVariants({ variant: "outline", size: "sm", isIconOnly: true })}>
+              <ArrowLeft className="size-4" />
+            </Link>
+            <PageHeader
+              title={isEditing ? "Fişi Düzenle" : "Yeni Fiş Ekle"}
+              description={
+                isEditing
+                  ? `${initialRecord?.firma_adi ?? ""} fişinin detayları`
+                  : "Fotoğrafları ekleyin ya da bilgileri elle girin"
+              }
+            />
+          </div>
+          {initialRecord && (
+            <Chip size="sm" variant="soft" color={initialRecord.muhasebe_gonderildi_at ? "success" : "warning"}>
+              {gonderimDurumu(initialRecord.muhasebe_gonderildi_at)}
+            </Chip>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

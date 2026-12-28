@@ -392,6 +392,7 @@ test('⌘K: fiş, ürün, firma ve e-Fatura aranır; toplu kategori', async (b) 
   await page.waitForTimeout(300);
   await page.keyboard.press('Enter');
   await page.waitForURL(/fisler\/detay\/\?id=b/);
+  await gorunur(page, 'Muhasebeciye gönderilmedi');
   await page.goto(`${APP}fisler/?ara=toner`, { waitUntil: 'networkidle' });
   await gorunur(page, /içindeki ürünlerden bulundu: SİYAH TONER 85A/);
   await page.getByRole('checkbox', { name: 'MİGROS TİCARET A.Ş. seç' }).click({ force: true });
@@ -429,6 +430,13 @@ test('kişisel kısım ve gönderilmiş fişi düzeltme: KDV yalnızca iş kısm
     { id: 'k2', receipt_id: 'a', sira: 2, ad: 'ÇAY', miktar: 1, tutar: 55, kdv_orani: 10 },
   ];
   const { page, backend, errors, close } = await open(b, { receipts: [kayit], extras: [], or: (r, f) => (f.includes('muhasebe_gonderildi_at') ? r : []), tables: { receipt_items: items }, efatura: () => ({ body: { faturalar: [] } }) }, 'fisler/detay/?id=a');
+  await gorunur(page, /Muhasebeciye gönderildi · 1 \S+ \d{4}/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-w-durum.png` });
+  if (process.env.SHOT) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOT}-w-durum-dar.png` });
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
   await page.locator('label', { hasText: 'Bir kısmı kişisel' }).click();
   await page.getByRole('button', { name: 'Faaliyet dışı görünenleri seç' }).click();
   assert.equal(await page.locator('#kisisel10').inputValue(), '55,00');

@@ -10,7 +10,8 @@
 
 - Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.67.0** (telefon) ve **1.15.0** (web).
 - **1.67.1** (web 1.15.1) çalışma dalında (`claude/focused-darwin-skx70w`) hazır ve testleri tamam; yayın için
-  kullanıcının onayı bekleniyor. Yerel parça değişmedi: TestFlight sürümü gerekmez, kendiliğinden güncellenir.
+  kullanıcının onayı bekleniyor. İçinde: hatalı VKN kaydı engellemez, boş ekran düzeltmesi, fiş sayfasının
+  üstünde muhasebeciye gönderilme durumu (`gonderimDurumu`). Yerel parça değişmedi: TestFlight sürümü gerekmez, kendiliğinden güncellenir.
 - 1.66.1 (derleme 10) TestFlight'ta; kullanıcı açıldığını doğruladı. 1.66.0'ın (derleme 9) açılış çökmesi
   birbirine uymayan hazır iPhone parçalarındandı, artık sabitler (`yerelSurumler.test.ts`).
 - 1.67.0: iCloud yedeği (elle ve haftalık otomatik). Kurallar `AGENTS.md`, "iCloud backup".
@@ -38,7 +39,7 @@
 ## Sıradaki adım
 
 - 1.67.1'i onay gelince yayın dalına göndermek (web ve iPhone güncellemesi).
-  Son commit `[skip ci]` taşırsa yayın iş akışları çalışmaz: göndermeden önce üstüne işaretsiz bir commit gelmeli.
+  Gönderilecek son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
 - Kaydettikten sonra boş kalan ekran tarayıcı testinde görüldü ve düzeltildi; gerçek iPhone'da olup olmadığı
   bilinmiyor, 1.67.1'den sonra kullanıcıya sorulmalı.
 - 1.67.0 (derleme 11) 27 Aralık'ta Apple'a gönderildi. Kullanıcıdan TestFlight'tan güncelleyip iCloud

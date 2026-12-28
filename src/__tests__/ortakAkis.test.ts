@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { aylariGetir } from '../lib/gelenAylar';
-import { bekleyenler, gonderimAni, gonderimDonemi, gonderimGunu, gonderimGunuBilgisi, gonderimGunuHatasi, gonderimOzeti } from '../lib/gonderim';
+import { bekleyenler, gonderimAni, gonderimDurumu, gonderimDonemi, gonderimGunu, gonderimGunuBilgisi, gonderimGunuHatasi, gonderimOzeti } from '../lib/gonderim';
 import { fisKdvAyi, kdvAyHesapla } from '../lib/kdvAy';
 import { donemKodu, donemOku } from '../lib/period';
 import { sortReceipts } from '../lib/sort';
@@ -120,4 +120,11 @@ describe('muhasebeciye gönderme', () => {
 it('son eklenen sıralaması fiş tarihine değil eklenme zamanına bakar', () => {
   const l = [fis('eski', { tarih: '2026-12-20', created_at: '2026-12-01T00:00:00Z' }), fis('yeni', { tarih: '2026-01-01', created_at: '2026-12-02T00:00:00Z' })];
   assert.deepEqual(sortReceipts(l, 'added').map((r) => r.id), ['yeni', 'eski']);
+});
+
+describe('fiş detayındaki gönderim durumu', () => {
+  it('gönderildiyse günü Türkiye saatiyle yazar, gönderilmediyse bunu söyler', () => {
+    assert.equal(gonderimDurumu('2026-10-12T21:30:00Z'), 'Muhasebeciye gönderildi · 13 Ekim 2026');
+    assert.equal(gonderimDurumu(null), 'Muhasebeciye gönderilmedi');
+  });
 });
