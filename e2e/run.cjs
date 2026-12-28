@@ -386,6 +386,7 @@ test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşıla�
   const saved = backend.db.receipts.find((r) => r.firma_adi === 'AZAK TURZ.');
   assert.ok(saved, 'farklı fiş denince kaydedilmeli');
   assert.equal(saved.vkn ?? null, null, 'hatalı VKN kaydedilmemeli');
+  assert.ok(backend.db.receipts.every((r) => r.etiketler?.includes('mükerrer değil')), 'cevap saklanmalı, uyarı yeniden çıkmasın');
   assert.ok((await page.getByText('Hatalı VKN silindi', { exact: false }).count()) >= 1, 'VKN silindiği söylenmeli');
   assert.deepEqual(errors, []);
   await close();

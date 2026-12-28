@@ -18,6 +18,7 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ## 1.68.0 · Web 1.16.0 — `bd7e8bd`
 - **"Sorun Değil":** "Kontrol edilmesi gereken fişler" uyarısı (web) ve Ay Kapanışı'ndaki mükerrer ve hatalı VKN uyarıları (telefon ve web) tek tek ya da topluca kapatılabilir. Karar iki uygulamada da geçerlidir, hiçbir tutarı değiştirmez.
+- Kaydederken "Farklı Fiş, Kaydet" denmişse aynı uyarı sonradan yeniden çıkmaz.
 - Aynı fişin yeni bir kaydı eklenirse uyarı geri gelir. Kararı geri almak için web'de "Geri Al"a basın ya da fişteki "mükerrer değil" / "VKN kontrol edildi" etiketini silin.
 
 ## 1.67.1 · Web 1.15.1 — `82c3c39`

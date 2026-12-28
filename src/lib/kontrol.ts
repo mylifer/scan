@@ -1,7 +1,7 @@
-import type { ReceiptRecord } from '../types/receipt';
-import { isaretli, type KontrolIsareti, MUKERRER_DEGIL, VKN_ONAYLI } from './fisIsareti';
+import type { ReceiptData, ReceiptRecord } from '../types/receipt';
+import { isaretle, isaretli, type KontrolIsareti, MUKERRER_DEGIL, VKN_ONAYLI } from './fisIsareti';
 import { formatTL, isoToTrDate } from './format';
-import { findDuplicateGroups, invalidTaxIdRows } from './receiptExtras';
+import { findDuplicateGroups, invalidTaxIdRows, MAX_TAGS } from './receiptExtras';
 
 /**
  * Kayıtlı fişlerdeki veri kontrolleri (mobil ve web ortak). Kullanıcı bir uyarıya "Sorun Değil" diyebilir: karar fişin
@@ -55,5 +55,26 @@ export async function sorunDegilYaz(
   for (const tur of ['mukerrer', 'vkn'] as const) {
     const ids = maddeler.filter((m) => m.tur === tur).flatMap((m) => m.fisler.map((r) => r.id));
     if (ids.length) await yaz(ids, ISARET[tur], acik);
+  }
+}
+
+/**
+ * Kaydederken "Farklı Fiş, Kaydet" dendi: aynı şey sonra uyarı olarak yeniden sorulmasın diye iki fiş de "mükerrer değil"
+ * sayılır (`data`, kaydedilmek üzere olan fiştir; etiketi eklenir). Yalnızca tek kayıtla kesin eşleşmede: kullanıcı
+ * fotoğrafını gördüğü fişi karşılaştırdı, ötekileri değil. Yazılamazsa kayıt sürer, uyarı kalır.
+ */
+export async function farkliFisYaz(
+  data: ReceiptData,
+  benzerler: readonly (ReceiptRecord & { mukerrer: 'kesin' | 'olasi' })[],
+  yaz: (ids: string[], isaret: KontrolIsareti, acik: boolean) => Promise<number>,
+): Promise<void> {
+  const kesin = benzerler.filter((r) => r.mukerrer === 'kesin');
+  const etiketler = isaretle(data.etiketler ?? [], MUKERRER_DEGIL, true);
+  if (kesin.length !== 1 || etiketler.length > MAX_TAGS) return;
+  try {
+    await yaz([kesin[0]!.id], MUKERRER_DEGIL, true);
+    data.etiketler = etiketler;
+  } catch {
+    // işaret yazılamadı: fiş yine kaydedilir, uyarı görünmeye devam eder
   }
 }

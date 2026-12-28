@@ -8,9 +8,8 @@
 
 ## Şu an (28 Aralık 2026)
 
-- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, yayında **1.67.1** (telefon) ve **1.15.1** (web), 28 Aralık.
-- **1.68.0** (web 1.16.0, `bd7e8bd`) çalışma dalında (`claude/focused-darwin-skx70w`) hazır, testleri tamam: veri kontrolü
-  uyarılarına "Sorun Değil" (`src/lib/kontrol.ts`). Yayın için kullanıcının onayı bekleniyor; TestFlight gerekmez.
+- Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, sürüm **1.68.0** (telefon) ve **1.16.0** (web), 28 Aralık:
+  veri kontrolü uyarılarına "Sorun Değil" (`src/lib/kontrol.ts`).
 - 1.66.1 (derleme 10) TestFlight'ta; kullanıcı açıldığını doğruladı. 1.66.0'ın (derleme 9) açılış çökmesi
   birbirine uymayan hazır iPhone parçalarındandı, artık sabitler (`yerelSurumler.test.ts`).
 - 1.67.0: iCloud yedeği (elle ve haftalık otomatik). Kurallar `AGENTS.md`, "iCloud backup".
@@ -36,10 +35,9 @@
 
 ## Sıradaki adım
 
-- 1.68.0'ı onay gelince yayın dalına göndermek (web ve iPhone güncellemesi).
-  Gönderilecek son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
-- Olası devam: mükerrer sorusunda "Farklı Fiş, Kaydet" denince fişler kendiliğinden "mükerrer değil" sayılabilir
-  (şu an sayılmıyor, uyarı sonra yine çıkıyor). Kullanıcıya soruldu.
+- Kullanıcı istedi: muhasebeciye gönderilen fişler gönderim ayına göre listelensin ("Kasım gönderimi"), içine
+  girilip fişler görülsün (telefon ve web). Yapılıyor.
+- Yayınlarken son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
 - Kaydettikten sonra boş kalan ekran tarayıcı testinde görüldü ve düzeltildi; gerçek iPhone'da olup olmadığı
   bilinmiyor; 1.67.1 yayında, kullanıcıya sorulmalı.
 - 1.67.0 (derleme 11) 27 Aralık'ta Apple'a gönderildi. Kullanıcıdan TestFlight'tan güncelleyip iCloud

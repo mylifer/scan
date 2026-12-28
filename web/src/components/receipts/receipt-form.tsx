@@ -4,6 +4,7 @@ import { getCategoryVisuals } from "@/components/category-badge";
 import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
 import { formatTL, isoToTrDate, parseAmount, round2, trDateToIso } from "@shared/lib/format";
+import { farkliFisYaz } from "@shared/lib/kontrol";
 import { gonderimDurumu } from "@shared/lib/gonderim";
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from "@shared/lib/fisIsareti";
 import { gecerliVkn, parseTags, tagsToInput, vknSilindiNotu } from "@shared/lib/receiptExtras";
@@ -44,6 +45,7 @@ import {
   deleteReceipt,
   findPossibleDuplicates,
   getImageUrl,
+  isaretleReceipts,
   loadCustomCategories,
   markReceiptsSent,
   updateReceipt,
@@ -915,8 +917,11 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
                   <Button
                     size="sm"
                     onPress={() => {
+                      const data = fromFormValues(form);
+                      const benzerler = mukerrer;
                       setMukerrer(null);
-                      void save(fromFormValues(form));
+                      setSubmitting(true);
+                      void farkliFisYaz(data, benzerler, isaretleReceipts).then(() => save(data));
                     }}
                   >
                     Farklı Fiş, Kaydet

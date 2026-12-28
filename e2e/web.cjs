@@ -319,6 +319,23 @@ test('muhasebeciye gönder: ay kapanışından tek pakette iner, işaretleme anc
   await close();
 });
 
+test('"Farklı Fiş, Kaydet" denince uyarı fişler sayfasında yeniden çıkmaz', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [receipt('a', 'LOKANTA', isoDate(0, 1), 110, { fis_no: '7' })], extras: [] }, 'fisler/yeni/');
+  await page.locator('#firmaAdi').fill('LOKANTA');
+  await page.locator('#tarih').fill(isoDate(0, 1).split('-').reverse().join('.'));
+  await page.locator('#toplamTutar').fill('110');
+  await page.locator('#kdvYuzde10').fill('10');
+  await page.locator('#fisNo').fill('7');
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await page.getByRole('button', { name: 'Farklı Fiş, Kaydet' }).click();
+  await gorunur(page, /Fiş başarıyla kaydedildi/);
+  await page.getByRole('checkbox', { name: 'LOKANTA seç' }).nth(1).waitFor({ state: 'attached' });
+  assert.equal(await page.getByText('Kontrol edilmesi gereken fişler').count(), 0);
+  assert.equal(backend.db.receipts.filter((r) => r.etiketler?.includes('mükerrer değil')).length, 2);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('kontrol uyarısı: seçilenler "sorun değil" diye kapatılır, geri alınır, ay kapanışında da kapanır', async (b) => {
   const cift = (ad, tarih) => [1, 2].map((i) => receipt(`${ad}${i}`, ad, tarih, 100, { fis_no: '7' }));
   const receipts = [...cift('AAA', isoDate(-1, 10)), ...cift('BBB', isoDate(-1, 11)), receipt('v', 'VKNLİ', isoDate(-1, 12), 50, { vkn: '3900383668' })];

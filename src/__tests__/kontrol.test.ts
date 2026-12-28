@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { digerEtiketler, isaretle, MUKERRER_DEGIL, VKN_ONAYLI } from '../lib/fisIsareti';
-import { kontrolMaddeleri, type KontrolMaddesi, sorunDegilAciklamasi, sorunDegilYaz } from '../lib/kontrol';
+import { farkliFisYaz, kontrolMaddeleri, type KontrolMaddesi, sorunDegilAciklamasi, sorunDegilYaz } from '../lib/kontrol';
 import { kdvAyHesapla } from '../lib/kdvAy';
-import type { ReceiptRecord } from '../types/receipt';
+import type { ReceiptData, ReceiptRecord } from '../types/receipt';
 
 const fis = (id: string, p: Partial<ReceiptRecord> = {}) =>
   ({
@@ -45,6 +45,26 @@ describe('Veri kontrolü: "Sorun Değil"', () => {
     const kapali = await uygula(rows, [mukerrer!]);
     assert.deepEqual(kontrolMaddeleri(kapali).map((x) => x.tur), ['vkn']);
     assert.deepEqual(kontrolMaddeleri([...kapali, fis('c')])[0]!.fisler.length, 3);
+  });
+
+  it('"Farklı Fiş, Kaydet" iki fişi de işaretler; birden çok kesin eşleşmede, olası eşleşmede ve hatada işaretlemez', async () => {
+    const yazilan: string[] = [];
+    const yaz = async (ids: string[]) => yazilan.push(...ids);
+    const veri = (): ReceiptData => ({ firmaAdi: 'F', tarih: '10.10.2026', toplamTutar: 120, kdvYuzde1: 0, kdvYuzde10: 0, kdvYuzde20: 20, kategori: 'market', etiketler: ['proje'] });
+    const kesin = (id: string) => ({ ...fis(id), mukerrer: 'kesin' as const });
+    const olasi = { ...fis('o'), mukerrer: 'olasi' as const };
+    const d = veri();
+    await farkliFisYaz(d, [kesin('a'), olasi], yaz);
+    assert.deepEqual([d.etiketler, yazilan], [[MUKERRER_DEGIL, 'proje'], ['a']]);
+    for (const b of [[kesin('a'), kesin('b')], [olasi]]) {
+      const x = veri();
+      await farkliFisYaz(x, b, yaz);
+      assert.deepEqual(x, veri());
+    }
+    const h = veri();
+    await farkliFisYaz(h, [kesin('a')], () => Promise.reject(new Error('ağ')));
+    assert.deepEqual(h, veri());
+    assert.deepEqual(yazilan, ['a']);
   });
 
   it('mükerrerde KDV uyarısı yazılır, yalnız VKN varsa yazılmaz', () => {
