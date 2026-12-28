@@ -16,7 +16,7 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
-## 1.69.0 · Web 1.17.0 — `COMMIT`
+## 1.69.0 · Web 1.17.0 — `a58929f`
 - **Gönderimler (telefon ve web):** muhasebeciye gönderildi olarak işaretlenen fişler "Kasım 2026 Gönderimi" gibi ay ay listelenir; her ayın fiş sayısı, toplamı, KDV'si ve hangi KDV dönemine girdiği görünür. Bir aya girince fişler gönderildikleri güne göre sıralanır, fişe dokununca açılır. Geçmiş gönderimler de listededir. Telefonda ana sayfada ve Ay Kapanışı'nda, web'de sol menüde.
 
 ## 1.68.0 · Web 1.16.0 — `c4d5266`

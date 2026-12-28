@@ -35,7 +35,7 @@
 
 ## Sıradaki adım
 
-- **1.69.0 / web 1.17.0 hazır, yayın onayı bekliyor** (çalışma dalı `claude/focused-darwin-skx70w`): "Gönderimler",
+- **1.69.0 / web 1.17.0 (`a58929f`) hazır, yayın onayı bekliyor** (çalışma dalı `claude/focused-darwin-skx70w`): "Gönderimler",
   muhasebeciye gönderilen fişlerin ay ay listesi (`src/lib/gonderimler.ts`). Paketin içindeki e-Fatura listesi ve
   KDV özeti kaydedilmediği için listede yalnızca fişler var. Olası devam: bir ayın paketini yeniden indirme.
 - Yayınlarken son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
