@@ -7,7 +7,7 @@ import { dilimTavani, KISISEL_DILIMLER, kisiselAnahtar, kisiselOku } from './kis
 import { fisKdvAyi, kdvSuresiGecti } from './kdvAy';
 import type { KdvTutarlari } from './kdvOrani';
 import { kalemToplami } from './kalemler';
-import { cleanFisNo, cleanNote, cleanTaxId, parseTags, tagsToInput, taxIdError } from './receiptExtras';
+import { cleanFisNo, cleanNote, cleanTaxId, gecerliVkn, parseTags, tagsToInput, taxIdError } from './receiptExtras';
 import type { FisKalemi, Kategori, KisiselKisim, ReceiptData, ReceiptField } from '../types/receipt';
 
 /** Kişisel kısmın form alanları (KDV dahil tutarlar) */
@@ -124,7 +124,7 @@ export function fromFormValues(v: ReceiptFormValues): ReceiptData {
   };
   // Ek alanlar yalnızca doluysa eklenir (boşsa kayıtta null/[] olarak yazılır)
   const fisNo = cleanFisNo(v.fisNo ?? '');
-  const vkn = cleanTaxId(v.vkn ?? '');
+  const vkn = gecerliVkn(v.vkn);
   const notlar = cleanNote(v.notlar);
   const etiketler = parseTags(v.etiketler ?? '');
   if (fisNo) data.fisNo = fisNo;
@@ -138,12 +138,8 @@ export function fromFormValues(v: ReceiptFormValues): ReceiptData {
   return data;
 }
 
-/**
- * Kaydetmeden önce kontrol; hata yoksa boş dizi döner.
- * `kayitliVkn`: düzenlenen fişin kayıtlı VKN'si. VKN'ye dokunulmadıysa kontrol hanesi tutmasa da kayıt engellenmez
- * (eski fişin başka alanı düzeltilebilsin); formda uyarı olarak görünür. Yeni ya da değiştirilmiş VKN engellenir.
- */
-export function validateForm(v: ReceiptFormValues, opts: { kayitliVkn?: string | null } = {}): string[] {
+/** Kaydetmeden önce kontrol; hata yoksa boş dizi döner. Hatalı VKN kaydı engellemez: `fromFormValues` onu siler. */
+export function validateForm(v: ReceiptFormValues): string[] {
   const errors: string[] = [];
   if (!v.firmaAdi.trim()) errors.push('Firma adı boş olamaz.');
   if (!normalizeTrDate(v.tarih)) errors.push('Tarih GG.AA.YYYY biçiminde olmalı.');
@@ -173,10 +169,6 @@ export function validateForm(v: ReceiptFormValues, opts: { kayitliVkn?: string |
       errors.push('Toplam KDV, toplam tutardan büyük olamaz. TOPLAM ile TOPKDV karışmış olabilir.');
     } else if (toplam > 0) errors.push(...kisiselHatalari(v, toplam, kdv));
   }
-  const vkn = cleanTaxId(v.vkn ?? '');
-  const dokunulmadi = !!vkn && vkn === cleanTaxId(opts.kayitliVkn ?? '') && (vkn.length === 10 || vkn.length === 11);
-  const taxError = dokunulmadi ? null : taxIdError(v.vkn ?? '');
-  if (taxError) errors.push(taxError);
   return errors;
 }
 
@@ -206,7 +198,7 @@ export function tutarUyarisi(v: ReceiptFormValues): string | null {
 
 /**
  * Muhasebeciye gönderilmiş bir fişte, muhasebecinin kayıtlarını değiştirecek bir düzeltme yapıldı mı (mobil ve web
- * ortak)? Firma adı, not ve öteki etiketler sayılmaz.
+ * ortak)? Firma adı, not, öteki etiketler ve hatalı VKN'nin silinmesi sayılmaz.
  */
 export function muhasebeyiEtkiler(once: ReceiptData, sonra: ReceiptData): boolean {
   const ozet = (d: ReceiptData) =>
@@ -217,7 +209,7 @@ export function muhasebeyiEtkiler(once: ReceiptData, sonra: ReceiptData): boolea
       round2(d.kdvYuzde10),
       round2(d.kdvYuzde20),
       d.fisNo ?? '',
-      d.vkn ?? '',
+      gecerliVkn(d.vkn),
       isaretli(d, KDV_DISI),
       d.kisisel ? [d.kisisel.t0, d.kisisel.t1, d.kisisel.t10, d.kisisel.t20] : null,
     ]);
@@ -272,7 +264,7 @@ export function formWarnings(v: ReceiptFormValues, today = new Date()): string[]
     const list = unusual.map((r) => `%${r}`).join(' ve ');
     warnings.push(`${categoryLabel(v.kategori)} fişlerinde ${list} KDV pek görülmez. Tutarın doğru dilime yazıldığını ve kategoriyi kontrol edin.`);
   }
-  // Kontrol hanesi tutmayan VKN yazarken de görünsün (kaydı validateForm engeller); yarım numarada uyarı yok
+  // Kontrol hanesi tutmayan VKN yazarken de görünsün (kaydederken silinir); yarım numarada uyarı yok
   const vknDigits = cleanTaxId(v.vkn ?? '');
   const taxError = vknDigits.length === 10 || vknDigits.length === 11 ? taxIdError(v.vkn ?? '') : null;
   if (taxError) warnings.push(taxError);

@@ -57,19 +57,25 @@ export function isValidTaxId(digits: string): boolean {
   return digits.length === 10 ? isValidVkn(digits) : digits.length === 11 && isValidTckn(digits);
 }
 
-/**
- * Formdaki VKN/TCKN için hata (kaydı engeller). Boş alan hata değildir: bazı fişlerde VKN yoktur ya da okunmaz.
- * Kontrol hanesi tutmayan numara da kaydedilmez: e-Fatura eşleştirmesini ve firma tanımayı bozar.
- */
+/** Kaydedilecek VKN/TCKN: geçerliyse rakamları, değilse boş (hatalı numara e-Fatura eşleştirmesini ve firma tanımayı bozar) */
+export function gecerliVkn(value: unknown): string {
+  const digits = cleanTaxId(value);
+  return isValidTaxId(digits) ? digits : '';
+}
+
+/** Fişin kaydından sonraki mesajın eki: hatalı VKN sessizce silinmesin */
+export const vknSilindiNotu = (value: string | undefined) => (value?.trim() && !gecerliVkn(value) ? ' · Hatalı VKN silindi' : '');
+
+/** Formdaki VKN/TCKN için uyarı. Kaydı engellemez: geçersiz numara silinir, fiş VKN'siz kaydedilir (`gecerliVkn`). */
 export function taxIdError(value: string): string | null {
   const v = value.trim();
   if (!v) return null;
   if (!/^[\d\s.-]+$/.test(v)) return 'VKN/TCKN yalnızca rakamlardan oluşmalı.';
   const digits = cleanTaxId(v);
-  if (digits.length !== 10 && digits.length !== 11) return 'VKN 10, TCKN 11 haneli olmalı. Fişte okunmuyorsa alanı boş bırakın.';
+  if (digits.length !== 10 && digits.length !== 11) return 'VKN 10, TCKN 11 haneli olmalı.';
   if (!isValidTaxId(digits)) {
     const ad = digits.length === 10 ? 'VKN' : 'TCKN';
-    return `${ad} geçerli değil (kontrol hanesi tutmuyor). Rakamları fişle karşılaştırın; fişte ${ad} okunmuyorsa alanı boş bırakın.`;
+    return `${ad} geçerli değil (kontrol hanesi tutmuyor). Düzeltmezseniz silinir, fiş ${ad} olmadan kaydedilir.`;
   }
   return null;
 }

@@ -3,7 +3,7 @@ import { kalemleriAyikla, kalemToplami } from '../../../supabase/functions/_shar
 import { normalizeTrDate, parseAmount, todayTr } from '../../lib/format';
 import { allCategories, findCategory } from '../../lib/categories';
 import { durumEtiketi } from '../../lib/fisIsareti';
-import { cleanFisNo, cleanTaxId } from '../../lib/receiptExtras';
+import { cleanFisNo, cleanTaxId, gecerliVkn } from '../../lib/receiptExtras';
 import { type Kategori, RECEIPT_FIELDS, type ReceiptData, type ReceiptField } from '../../types/receipt';
 import { VisionServiceError } from './VisionService';
 
@@ -35,11 +35,12 @@ export function parseReceiptJson(raw: string, categories: readonly Kategori[] = 
   };
   const fisNo = cleanFisNo(obj.fisNo);
   if (fisNo) data.fisNo = fisNo;
-  // VKN 10, TCKN 11 hane: başka uzunluktaki (yanlış okunmuş) değerler yazılmaz
-  const vkn = cleanTaxId(obj.vkn);
-  if (vkn.length === 10 || vkn.length === 11) data.vkn = vkn;
+  // Yanlış okunmuş (uzunluğu ya da kontrol hanesi tutmayan) VKN/TCKN yazılmaz, alan işaretlenir
+  const vkn = gecerliVkn(obj.vkn);
+  if (vkn) data.vkn = vkn;
   const uncertain = uncertainFields(obj.eminOlunmayanlar, [
     ...(okunanTarih ? [] : (['tarih'] as const)),
+    ...(cleanTaxId(obj.vkn) && !vkn ? (['vkn'] as const) : []),
     // İade fişi hesabı ters çevirir: toplu onayla kaydedilmez, kullanıcı görüp onaylar
     ...(iade ? (['toplamTutar'] as const) : []),
   ]);

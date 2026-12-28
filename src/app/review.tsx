@@ -12,6 +12,7 @@ import { confirmIfDuplicate } from '../lib/confirmDuplicate';
 import { confirmTutar } from '../lib/confirmTutar';
 import { capitalizeTr, monthRange } from '../lib/format';
 import { haptics } from '../lib/haptics';
+import { vknSilindiNotu } from '../lib/receiptExtras';
 import { getPendingPhoto } from '../lib/pendingPhoto';
 import { type as t, useTheme } from '../lib/theme';
 import { showToast } from '../lib/toast';
@@ -87,11 +88,11 @@ export default function ReviewScreen() {
         allowLeave();
         router.replace('/');
         if (imageWarning) {
-          showToast('Fiş kaydedildi, fotoğrafı yüklenemedi', 'info', 4000);
+          showToast(`Fiş kaydedildi, fotoğrafı yüklenemedi${vknSilindiNotu(values.vkn)}`, 'info', 4000);
         } else {
           const { from, to } = monthRange(0);
           const otherMonth = record.tarih < from || record.tarih >= to;
-          showToast(otherMonth ? `Kaydedildi · ${monthLabelOf(record.tarih)}` : 'Fiş kaydedildi');
+          showToast((otherMonth ? `Kaydedildi · ${monthLabelOf(record.tarih)}` : 'Fiş kaydedildi') + vknSilindiNotu(values.vkn));
         }
       } catch (e) {
         haptics.error();

@@ -22,7 +22,7 @@ import { reportError } from '../services/errorLog';
 import { pdfPickerAvailable, pickInvoicePdf } from '../services/invoice/pickInvoicePdf';
 import { applyLearnedCategory, findFirmByVkn, saveReceipt } from '../services/supabase/receiptsRepository';
 import { setFormField } from '../lib/receiptForm';
-import { cleanTaxId, parseTags, tagsToInput } from '../lib/receiptExtras';
+import { cleanTaxId, parseTags, tagsToInput, vknSilindiNotu } from '../lib/receiptExtras';
 import { karekodAciklamasi } from '../lib/unvan';
 import { getVisionService, VisionServiceError } from '../services/vision';
 import { resmiUnvanSor } from '../hooks/useResmiUnvan';
@@ -119,7 +119,7 @@ export default function ManualReceiptScreen() {
         haptics.success();
         allowLeave();
         router.back();
-        showToast('Fiş kaydedildi');
+        showToast(`Fiş kaydedildi${vknSilindiNotu(values.vkn)}`);
       } catch (e) {
         haptics.error();
         reportError('elle fiş kaydetme', e);

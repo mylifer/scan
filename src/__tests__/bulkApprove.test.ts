@@ -51,6 +51,22 @@ describe('Toplu onay', () => {
     );
   });
 
+  it('okunamayan VKN fişi bekletmez; emin olunamayan ama geçerli VKN incelemeye kalır', async () => {
+    const vknler: (string | undefined)[] = [];
+    const r = await approveAll(
+      [
+        { id: 'bos', values: form({ belirsiz: ['vkn'] }) },
+        { id: 'hatali', values: form({ vkn: '3900383668' }) },
+        { id: 'emin-degil', values: form({ vkn: '3900383669', belirsiz: ['vkn'] }) },
+        { id: 'tarih', values: form({ belirsiz: ['tarih', 'vkn'] }) },
+      ],
+      { isDuplicate: async () => false, save: async (_, d) => void vknler.push(d.vkn) },
+    );
+    assert.deepEqual(r.saved, ['bos', 'hatali']);
+    assert.deepEqual(vknler, [undefined, undefined]);
+    assert.deepEqual(r.skipped.map((s) => s.id), ['emin-degil', 'tarih']);
+  });
+
   it('hepsi sağlamsa yalnızca kaydedilen sayısını yazar', async () => {
     const r = await approveAll([{ id: 'a', values: form({}) }], { isDuplicate: async () => false, save: async () => {} });
     assert.equal(bulkSummary(r), '1 fiş kaydedildi.');

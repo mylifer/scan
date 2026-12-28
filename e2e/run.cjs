@@ -239,8 +239,7 @@ test('elle fiş ekleme: kaydetmeden çıkış sorulur, kaydedince sorulmaz', asy
   assert.ok(saved, 'fiş kaydedilmeli');
   assert.equal(saved.toplam_tutar, 1250, '"1.250" bin iki yüz elli okunmalı');
   assert.equal(await page.getByText('Kaydetmeden Çık').count(), 0);
-  // Kaydedip geri dönünce Expo Router'ın gezinme kuyruğundaki bilinen React #185 hatası sayılmaz (bkz. sonraki test)
-  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  assert.deepEqual(errors, []);
   await close();
 });
 
@@ -284,9 +283,7 @@ test('ek alanlar ve yeni kategori: fiş no, VKN, etiket, not kaydedilir; seçici
   await page.getByPlaceholder(ARAMA).fill('#proje');
   await page.waitForTimeout(500);
   assert.ok((await page.getByText('KIRTASİYE DÜNYASI').count()) >= 1, 'etiketle bulunmalı');
-  // Not: elle fiş kaydedilip geri dönülünce Expo Router'ın gezinme kuyruğunda React #185 hatası çıkıyor;
-  // bu değişiklikten önce de vardı (bkz. "elle fiş ekleme" testi), burada ayrıca sayılmaz
-  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  assert.deepEqual(errors, []);
   await close();
 });
 
@@ -316,7 +313,38 @@ test('resmi unvan: VKN yazılınca gösterilir, firma adı farklıysa uyarır ve
   await close();
 });
 
-test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşılaştırılır, karar kullanıcının; hatalı VKN kaydı engeller', async (b) => {
+test('kaydetmeden çıkma: onay sorulur, vazgeçilir ya da çıkılır; kaydedince ana sayfa açılır', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [] });
+  const elle = async () => {
+    await page.getByText('Elle', { exact: true }).click();
+    await page.waitForTimeout(800);
+    await page.locator('input[placeholder="Firma adı"]').fill('YARIM KALAN');
+    await page.waitForTimeout(200);
+  };
+  await elle();
+  await page.evaluate(() => history.back());
+  await page.getByText('Kaydetmeden Çık', { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText('Vazgeç', { exact: true }).last().click();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('input[placeholder="Firma adı"]').inputValue(), 'YARIM KALAN', 'vazgeçince form durmalı');
+  await page.evaluate(() => history.back());
+  await page.getByText('Kaydetmeden Çık', { exact: true }).last().click({ timeout: 5000 });
+  await page.waitForTimeout(1000);
+  assert.match(await gorunen(page), /Dönemin Fişleri/, 'çıkınca ana sayfa görünmeli');
+  assert.equal(backend.db.receipts.length, 0);
+  // Kaydedince onay sorulmadan ana sayfaya dönülür (ekran boş kalmaz)
+  await elle();
+  await page.locator('input[placeholder="0,00"]').nth(0).fill('120');
+  await page.locator('input[placeholder="0,00"]').nth(3).fill('20');
+  await page.getByText('Kaydet', { exact: true }).click();
+  await page.waitForTimeout(1500);
+  assert.equal(backend.db.receipts.length, 1);
+  assert.match(await gorunen(page), /Dönemin Fişleri/, 'kaydedince ana sayfa görünmeli');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşılaştırılır, karar kullanıcının; hatalı VKN silinir, kaydı engellemez', async (b) => {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const receipts = [receipt('m1', 'ROSE MARINE', today, 3000, { fis_no: '0046', vkn: '3900383669' })];
@@ -327,17 +355,11 @@ test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşıla�
   await page.locator('input[placeholder="0,00"]').nth(0).fill('3000');
   await page.locator('input[placeholder="0,00"]').nth(2).fill('272,73');
   await page.locator('input[placeholder="ör. 0045"]').fill('46');
-  // Önce hatalı VKN: kaydedilmez
+  // Hatalı VKN uyarı gösterir ama kaydı durdurmaz: silinir, VKN'siz devam edilir.
+  // Fiş no + tutar aynı → iki fişin fotoğrafı yan yana, karar kullanıcının
   await page.locator('input[placeholder="10 ya da 11 hane"]').fill('3900383668');
-  await page.getByText('Kaydet', { exact: true }).click();
-  await page.waitForTimeout(800);
-  assert.ok((await page.getByText('VKN geçerli değil', { exact: false }).count()) >= 1, 'kontrol hanesi hatası');
-  assert.equal(backend.db.receipts.length, 1, 'hatalı VKN ile kaydedilmemeli');
-  const tamam = page.getByText('Tamam', { exact: true });
-  if (await tamam.count()) await tamam.last().click();
   await page.waitForTimeout(300);
-  // VKN boş (fişte okunmuyor): fiş no + tutar aynı → iki fişin fotoğrafı yan yana, karar kullanıcının
-  await page.locator('input[placeholder="10 ya da 11 hane"]').fill('');
+  assert.ok((await page.getByText('VKN geçerli değil', { exact: false }).count()) >= 1, 'kontrol hanesi uyarısı');
   await page.getByText('Kaydet', { exact: true }).click();
   await page.waitForTimeout(1500);
   assert.ok((await page.getByText('Bu fiş daha önce kaydedilmiş olabilir', { exact: true }).count()) >= 1, 'karşılaştırma penceresi');
@@ -352,8 +374,9 @@ test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşıla�
   await page.waitForTimeout(1500);
   const saved = backend.db.receipts.find((r) => r.firma_adi === 'AZAK TURZ.');
   assert.ok(saved, 'farklı fiş denince kaydedilmeli');
-  assert.equal(saved.vkn ?? null, null);
-  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  assert.equal(saved.vkn ?? null, null, 'hatalı VKN kaydedilmemeli');
+  assert.ok((await page.getByText('Hatalı VKN silindi', { exact: false }).count()) >= 1, 'VKN silindiği söylenmeli');
+  assert.deepEqual(errors, []);
   await close();
 });
 
@@ -1221,7 +1244,7 @@ test('iade fişi ve kişisel kısım: eksi kaydedilir, uyuşmayan KDV sorulur, k
   const govde = await gorunen(page);
   assert.match(govde, /₺30,00/);
   assert.match(govde, /kişisel kısm/);
-  assert.deepEqual(errors.filter((e) => !e.includes('#185')), []);
+  assert.deepEqual(errors, []);
   await close();
 });
 

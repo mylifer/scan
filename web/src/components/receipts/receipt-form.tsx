@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { allCategories, categoryLabel } from "@shared/lib/categories";
 import { formatTL, isoToTrDate, parseAmount, round2, trDateToIso } from "@shared/lib/format";
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from "@shared/lib/fisIsareti";
-import { parseTags, tagsToInput } from "@shared/lib/receiptExtras";
+import { gecerliVkn, parseTags, tagsToInput, vknSilindiNotu } from "@shared/lib/receiptExtras";
 import {
   emptyForm,
   formWarnings,
@@ -224,7 +224,7 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
       if (sira && !(await sira.once())) return;
       if (initialRecord) {
         await updateReceipt(initialRecord, data, photoFile);
-        toast.success("Fiş başarıyla güncellendi.");
+        toast.success(`Fiş başarıyla güncellendi${vknSilindiNotu(form.vkn)}`);
         // Muhasebeciye gönderilmiş fiş düzeltildiyse: düzeltilmiş hâli de gönderilsin mi?
         if (initialRecord.muhasebe_gonderildi_at && muhasebeyiEtkiler(recordToData(initialRecord), data)) {
           setYenidenGonder(true);
@@ -232,7 +232,7 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
         }
       } else {
         await createReceipt(data, photoFile);
-        toast.success("Fiş başarıyla kaydedildi.");
+        toast.success(`Fiş başarıyla kaydedildi${vknSilindiNotu(form.vkn)}`);
       }
       if (!sira?.kaydedildi(yenisiRef.current)) router.push("/fisler/");
     } catch (err) {
@@ -262,7 +262,7 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errors = validateForm(form, { kayitliVkn: initialRecord?.vkn });
+    const errors = validateForm(form);
     if (errors.length > 0) {
       toast.danger(errors[0]);
       return;
@@ -284,7 +284,7 @@ export function ReceiptForm({ initialRecord, loadingRecord, kalemler, sira }: Re
       data.tarih !== initial.tarih ||
       round2(data.toplamTutar) !== round2(initial.toplamTutar) ||
       (data.fisNo ?? "") !== (initial.fisNo ?? "") ||
-      (data.vkn ?? "") !== (initial.vkn ?? "");
+      (data.vkn ?? "") !== gecerliVkn(initial.vkn);
     if (keyChanged) {
       setSubmitting(true);
       const dups = await findPossibleDuplicates(data, initialRecord?.id);

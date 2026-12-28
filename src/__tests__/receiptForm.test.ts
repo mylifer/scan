@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { emptyForm, formWarnings, fromFormValues, setFormField, toFormValues, validateForm } from '../lib/receiptForm';
+import { emptyForm, formWarnings, fromFormValues, muhasebeyiEtkiler, setFormField, toFormValues, validateForm } from '../lib/receiptForm';
 
 const ok = { firmaAdi: 'A101', tarih: '14.09.2026', toplamTutar: 120, kdvYuzde1: 0, kdvYuzde10: 0, kdvYuzde20: 20, kategori: 'market' as const };
 
@@ -78,19 +78,19 @@ describe('ek alanlar', () => {
     const d = fromFormValues({ ...toFormValues(ok), fisNo: '  ', vkn: '', notlar: ' ', etiketler: ' , ' });
     assert.deepEqual(d, ok);
   });
-  it('hatalı ya da kontrol hanesi tutmayan VKN kaydı engeller; VKN’siz fiş kaydedilir', () => {
-    assert.ok(validateForm({ ...toFormValues(ok), vkn: '123' }).some((e) => e.includes('VKN')));
-    assert.ok(validateForm({ ...toFormValues(ok), vkn: '3900383668' }).some((e) => e.includes('VKN geçerli değil')));
-    assert.deepEqual(validateForm({ ...toFormValues(ok), vkn: '3900383669' }), []);
-    assert.deepEqual(validateForm({ ...toFormValues(ok), vkn: '' }), []);
+  it('hatalı VKN kaydı engellemez: silinir, fiş VKN’siz kaydedilir; formda uyarı görünür', () => {
+    for (const vkn of ['123', '3900383668', '10000000147', '12ab']) {
+      const v = { ...toFormValues(ok), vkn };
+      assert.deepEqual(validateForm(v), [], vkn);
+      assert.deepEqual(fromFormValues(v), ok, vkn);
+    }
+    assert.equal(fromFormValues({ ...toFormValues(ok), vkn: '390 038 3669' }).vkn, '3900383669');
     assert.ok(formWarnings({ ...toFormValues(ok), vkn: '3900383668' }).some((w) => w.includes('VKN geçerli değil')));
     assert.ok(!formWarnings({ ...toFormValues(ok), vkn: '39003' }).some((w) => w.includes('VKN')));
   });
-  it('kayıtlı fişin dokunulmamış hatalı VKN’si düzenlemeyi engellemez; değiştirilen VKN engellenir', () => {
-    const v = { ...toFormValues(ok), vkn: '3900383668' };
-    assert.deepEqual(validateForm(v, { kayitliVkn: '3900383668' }), []);
-    assert.ok(formWarnings(v).some((w) => w.includes('VKN geçerli değil')), 'uyarı yine görünür');
-    assert.ok(validateForm({ ...v, vkn: '3900383667' }, { kayitliVkn: '3900383668' }).some((e) => e.includes('VKN geçerli değil')));
-    assert.ok(validateForm(v, { kayitliVkn: null }).some((e) => e.includes('VKN geçerli değil')));
+  it('hatalı VKN’nin silinmesi muhasebeciyi etkileyen düzeltme sayılmaz; doğru numara yazmak ya da silmek sayılır', () => {
+    assert.equal(muhasebeyiEtkiler({ ...ok, vkn: '3900383668' }, ok), false);
+    assert.equal(muhasebeyiEtkiler({ ...ok, vkn: '3900383668' }, { ...ok, vkn: '3900383669' }), true);
+    assert.equal(muhasebeyiEtkiler({ ...ok, vkn: '3900383669' }, ok), true);
   });
 });

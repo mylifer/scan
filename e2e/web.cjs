@@ -201,6 +201,20 @@ test('resmi unvan: fiş formunda VKN yazılınca gösterilir ve firma adına akt
   await close();
 });
 
+test('hatalı VKN fişin kaydını engellemez: silinir ve söylenir', async (b) => {
+  const { page, backend, errors, close } = await open(b, { receipts: [] }, 'fisler/yeni/');
+  await page.locator('#firmaAdi').fill('LOKANTA');
+  await page.locator('#toplamTutar').fill('110');
+  await page.locator('#kdvYuzde10').fill('10');
+  await page.locator('#vkn').fill('3900383668');
+  await gorunur(page, /VKN geçerli değil/);
+  await page.getByRole('button', { name: 'Kaydet' }).first().click();
+  await gorunur(page, /Fiş başarıyla kaydedildi · Hatalı VKN silindi/);
+  assert.equal(backend.db.receipts[0].vkn ?? null, null);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('faaliyet: e-Faturalar kendiliğinden işaretlenir, süzülür; elle verilen karar kalıcı', async (b) => {
   const kontroller = [];
   const { page, backend, errors, close } = await open(b, { receipts: [], extras: [], tables: { efatura_isaretleri: [] }, efatura: faaliyetEfatura(kontroller) }, 'ayarlar/');

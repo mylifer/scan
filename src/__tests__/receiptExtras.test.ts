@@ -12,6 +12,7 @@ import {
   parseTags,
   sameFisNo,
   taxIdError,
+  vknSilindiNotu,
 } from '../lib/receiptExtras';
 
 describe('VKN / TCKN', () => {
@@ -41,9 +42,10 @@ describe('VKN / TCKN', () => {
     assert.equal(taxIdError('10000000146'), null);
   });
   it('kontrol hanesi tutmayan VKN/TCKN kaydı engeller; boş VKN serbest', () => {
-    assert.match(taxIdError('3900383668')!, /VKN geçerli değil.*boş bırakın/);
+    assert.match(taxIdError('3900383668')!, /VKN geçerli değil.*VKN olmadan kaydedilir/);
     assert.match(taxIdError('10000000147')!, /TCKN geçerli değil/);
     assert.equal(taxIdError('   '), null);
+    assert.deepEqual([undefined, '', '390 038 3669', '3900383668', '12'].map((v) => !!vknSilindiNotu(v)), [false, false, false, true, true]);
   });
 });
 

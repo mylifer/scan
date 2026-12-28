@@ -34,11 +34,17 @@ describe('parseReceiptJson', () => {
     assert.equal(parseReceiptJson('{"kategori":"proje x"}', list).kategori, 'Proje X');
     assert.equal(parseReceiptJson('{"kategori":"Proje Y"}', list).kategori, 'diğer');
   });
-  it('fiş no ve VKN/TCKN okunur; geçersiz uzunluktaki VKN atılır, boşlar hiç eklenmez', () => {
+  it('fiş no ve VKN/TCKN okunur; yanlış okunmuş VKN atılıp işaretlenir, boşlar hiç eklenmez', () => {
     const d = parseReceiptJson('{"firmaAdi":"X","fisNo":"FİŞ NO: 0045","vkn":"390 038 3669"}');
     assert.equal(d.fisNo, '0045');
     assert.equal(d.vkn, '3900383669');
-    assert.equal(parseReceiptJson('{"vkn":"12345678901"}').vkn, '12345678901');
+    assert.equal(parseReceiptJson('{"vkn":"10000000146"}').vkn, '10000000146');
+    for (const vkn of ['12345', '3900383668', '12345678901']) {
+      const h = parseReceiptJson(`{"tarih":"05.11.2026","vkn":"${vkn}"}`);
+      assert.equal('vkn' in h, false, vkn);
+      assert.deepEqual(h.eminOlunmayanlar, ['vkn'], vkn);
+    }
+    assert.equal('eminOlunmayanlar' in parseReceiptJson('{"tarih":"05.11.2026","vkn":""}'), false);
     const empty = parseReceiptJson('{"firmaAdi":"X","fisNo":"","vkn":"12345"}');
     assert.equal('fisNo' in empty, false);
     assert.equal('vkn' in empty, false);

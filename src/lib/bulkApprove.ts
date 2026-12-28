@@ -1,3 +1,4 @@
+import { gecerliVkn } from './receiptExtras';
 import { fromFormValues, type ReceiptFormValues, tutarUyarisi, validateForm } from './receiptForm';
 import type { ReceiptData } from '../types/receipt';
 
@@ -39,7 +40,8 @@ export async function approveAll(
         result.skipped.push({ id, reason: 'hata' });
         continue;
       }
-      if (values.belirsiz?.length) {
+      // Okunamayan VKN boş kaydedilir, fişi bekletmez
+      if (values.belirsiz?.some((f) => f !== 'vkn' || gecerliVkn(values.vkn))) {
         result.skipped.push({ id, reason: 'belirsiz' });
         continue;
       }

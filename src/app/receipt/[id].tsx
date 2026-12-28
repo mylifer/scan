@@ -22,7 +22,7 @@ import { confirmTutar } from '../../lib/confirmTutar';
 import { FAALIYET_DISI, type FisIsareti, ISARET_ETIKETLERI, isaretle, isaretli, KDV_DISI } from '../../lib/fisIsareti';
 import { formatTL, parseAmount, round2, shortTrDate, trDateToIso } from '../../lib/format';
 import { haptics } from '../../lib/haptics';
-import { parseTags, tagsToInput } from '../../lib/receiptExtras';
+import { parseTags, tagsToInput, vknSilindiNotu } from '../../lib/receiptExtras';
 import { muhasebeyiEtkiler, YENIDEN_GONDER } from '../../lib/receiptForm';
 import { useWide } from '../../lib/layout';
 import { categoryMeta, fontFamily, useShadcnTheme, useTheme } from '../../lib/theme';
@@ -135,7 +135,7 @@ export default function ReceiptDetailScreen() {
   async function save() {
     await runOnce(async () => {
       if (!values || !record) return;
-      const errors = validateForm(values, { kayitliVkn: record.vkn });
+      const errors = validateForm(values);
       if (errors.length) {
         haptics.error();
         showAlert('Lütfen kontrol edin', errors.join('\n'));
@@ -158,7 +158,7 @@ export default function ReceiptDetailScreen() {
         }
         allowLeave();
         router.back();
-        showToast('Değişiklikler kaydedildi');
+        showToast(`Değişiklikler kaydedildi${vknSilindiNotu(values.vkn)}`);
       } catch (e) {
         haptics.error();
         reportError('fiş güncelleme', e);

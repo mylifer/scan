@@ -14,6 +14,7 @@ import { showAlert } from '../lib/alert';
 import { confirmIfDuplicate } from '../lib/confirmDuplicate';
 import { confirmTutar } from '../lib/confirmTutar';
 import { haptics } from '../lib/haptics';
+import { vknSilindiNotu } from '../lib/receiptExtras';
 import { type as t, useTheme } from '../lib/theme';
 import { getProcessorState, isAutoScanBusy, subscribeDraftStatus, subscribeProcessor } from '../services/drafts/draftProcessor';
 import { getUploadState, subscribeUploads } from '../services/drafts/uploadQueue';
@@ -140,6 +141,8 @@ export default function BatchReviewScreen() {
           showToast('Fiş kaydedildi, taslak silinemedi. Toplu Tarama ekranından silebilirsiniz.', 'info', 4500);
         } else if (sonuc === 'gorselsiz') {
           showToast(imageMissingMessage(1), 'info', 6000);
+        } else if (vknSilindiNotu(values.vkn)) {
+          showToast(`Fiş kaydedildi${vknSilindiNotu(values.vkn)}`);
         }
         haptics.success();
         const count = saved + 1;
