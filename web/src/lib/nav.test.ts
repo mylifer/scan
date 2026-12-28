@@ -6,9 +6,10 @@ describe("nav", () => {
   it("başlığı yoldan bulur", () => {
     expect(titleForPath("/kdv/")).toBe("KDV");
     expect(titleForPath("/vergi-takvimi")).toBe("Vergi Takvimi");
+    expect(titleForPath("/gonderimler/")).toBe("Gönderimler");
     expect(titleForPath("/")).toBe("Fişler");
   });
-  it("11 menü öğesi var", () => expect(NAV_ITEMS).toHaveLength(11));
+  it("12 menü öğesi var", () => expect(NAV_ITEMS).toHaveLength(12));
 });
 
 describe("@shared", () => {
