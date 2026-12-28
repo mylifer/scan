@@ -406,6 +406,13 @@ export function WideDashboard() {
                   </WebButton>
                   <WebButton
                     variant="outline"
+                    icon={{ sf: 'paperplane.fill', ion: 'paper-plane' }}
+                    onPress={() => router.push('/gonderimler')}
+                    style={{ justifyContent: 'flex-start' }}>
+                    Gönderimler
+                  </WebButton>
+                  <WebButton
+                    variant="outline"
                     icon={{ sf: 'building.2.fill', ion: 'business' }}
                     onPress={() => router.push('/firms')}
                     style={{ justifyContent: 'flex-start' }}>

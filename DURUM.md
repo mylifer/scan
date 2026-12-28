@@ -35,8 +35,9 @@
 
 ## Sıradaki adım
 
-- Kullanıcı istedi: muhasebeciye gönderilen fişler gönderim ayına göre listelensin ("Kasım gönderimi"), içine
-  girilip fişler görülsün (telefon ve web). Yapılıyor.
+- **1.69.0 / web 1.17.0 hazır, yayın onayı bekliyor** (çalışma dalı `claude/focused-darwin-skx70w`): "Gönderimler",
+  muhasebeciye gönderilen fişlerin ay ay listesi (`src/lib/gonderimler.ts`). Paketin içindeki e-Fatura listesi ve
+  KDV özeti kaydedilmediği için listede yalnızca fişler var. Olası devam: bir ayın paketini yeniden indirme.
 - Yayınlarken son commit `[skip ci]` taşımamalı, yoksa yayın iş akışları çalışmaz.
 - Kaydettikten sonra boş kalan ekran tarayıcı testinde görüldü ve düzeltildi; gerçek iPhone'da olup olmadığı
   bilinmiyor; 1.67.1 yayında, kullanıcıya sorulmalı.

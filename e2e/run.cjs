@@ -355,6 +355,33 @@ test('kaydetmeden çıkma: onay sorulur, vazgeçilir ya da çıkılır; kaydedin
   await close();
 });
 
+test('gönderimler: ay ay listelenir, içindeki fişler gönderim gününe göre görünür', async (b) => {
+  const ayAdi = (k) => new Date(`${isoDate(k, 15)}T12:00:00Z`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  const receipts = [
+    receipt('g1', 'KASIM BİR', isoDate(-2, 5), 100, { muhasebe_gonderildi_at: `${isoDate(-1, 3)}T09:00:00Z` }),
+    receipt('g2', 'KASIM İKİ', isoDate(-2, 6), 200, { muhasebe_gonderildi_at: `${isoDate(-1, 9)}T09:00:00Z` }),
+    receipt('g3', 'EKİM FİŞİ', isoDate(-3, 6), 300, { muhasebe_gonderildi_at: `${isoDate(-2, 4)}T09:00:00Z` }),
+    receipt('g4', 'BEKLEYEN', isoDate(0, 1), 400),
+  ];
+  const { page, errors, close } = await open(b, { receipts });
+  await page.getByText('Gönderimler', { exact: true }).click();
+  await page.waitForTimeout(1000);
+  const liste = await gorunen(page);
+  assert.ok(liste.indexOf(`${ayAdi(-1)} Gönderimi`) >= 0 && liste.indexOf(`${ayAdi(-1)} Gönderimi`) < liste.indexOf(`${ayAdi(-2)} Gönderimi`), liste);
+  assert.match(liste, /2 fiş · ₺300,00/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-gonderimler.png` });
+  await page.getByText(`${ayAdi(-1)} Gönderimi`, { exact: true }).click();
+  await page.waitForTimeout(1000);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-m-gonderim.png` });
+  const ic = await gorunen(page);
+  assert.ok(ic.includes('KASIM BİR') && ic.includes('KASIM İKİ') && !ic.includes('EKİM FİŞİ') && !ic.includes('BEKLEYEN'), ic);
+  await page.getByText('KASIM BİR').filter({ visible: true }).click();
+  await page.waitForTimeout(1000);
+  assert.match(await gorunen(page), /Muhasebeciye gönderildi/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('mükerrer: aynı tarih, fiş no ve tutarlı fişte fotoğraflar karşılaştırılır, karar kullanıcının; hatalı VKN silinir, kaydı engellemez', async (b) => {
   const d = new Date();
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

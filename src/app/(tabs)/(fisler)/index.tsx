@@ -152,6 +152,13 @@ function AnaSayfa() {
                 onPress={() => router.push({ pathname: '/giderler', params: { donem } })}
               />
               <ListRow
+                title="Gönderimler"
+                subtitle="Muhasebeciye gönderilenler, ay ay"
+                icon={{ sf: 'paperplane.fill', ion: 'paper-plane', color: theme.teal }}
+                chevron
+                onPress={() => router.push('/gonderimler')}
+              />
+              <ListRow
                 title="Raporlar"
                 subtitle="Grafik, kategoriler, tahmini kâr, dışa aktarma"
                 icon={{ sf: 'chart.bar.fill', ion: 'bar-chart', color: theme.indigo }}

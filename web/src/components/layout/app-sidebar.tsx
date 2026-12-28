@@ -15,6 +15,7 @@ import {
   Plus,
   Receipt,
   Search,
+  Send,
   Settings,
   ShoppingCart,
   Tags,
@@ -44,6 +45,7 @@ const NAV_GROUPS: NavItem[][] = [
   [
     { href: "/kdv", title: "KDV Hesabı", icon: Percent },
     { href: "/ay-kapanisi", title: "Ay Kapanışı", icon: ClipboardCheck },
+    { href: "/gonderimler", title: "Gönderimler", icon: Send },
     { href: "/vergi-takvimi", title: "Vergi Takvimi", icon: CalendarClock },
     { href: "/butce", title: "Bütçe Takibi", icon: PiggyBank },
     { href: "/kar", title: "Tahmini Kâr", icon: TrendingUp },

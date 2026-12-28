@@ -31,6 +31,10 @@ export const donemAciklamasi = (simdikiAy: string) =>
 
 type GonderilenFis = Pick<ReceiptRecord, 'tarih' | 'muhasebe_gonderildi_at'>;
 
+/** Gönderildiği gün, Türkiye saatiyle: "2026-10-12" */
+export const gonderildigiGun = (at: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+
 /** Gönderildiği gün, Türkiye saatiyle: "12 Ekim 2026" */
 export const gonderimGunuMetni = (at: string): string =>
   new Date(at).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric' });
@@ -45,11 +49,7 @@ export const gonderimAni = (gun: string, now = new Date()): string =>
 
 /** Seçicinin açılacağı gün: hepsi aynı gün gönderilmişse o gün, değilse bugün */
 export function gonderimGunu(fisler: readonly GonderilenFis[], bugun: string): string {
-  const gunler = new Set(
-    fisler.map((r) =>
-      r.muhasebe_gonderildi_at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(r.muhasebe_gonderildi_at)) : null,
-    ),
-  );
+  const gunler = new Set(fisler.map((r) => (r.muhasebe_gonderildi_at ? gonderildigiGun(r.muhasebe_gonderildi_at) : null)));
   const [gun] = gunler;
   return gunler.size === 1 && gun && gun <= bugun ? gun : bugun;
 }

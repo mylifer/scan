@@ -103,6 +103,8 @@ function RootNavigator() {
         <Stack.Screen name="kar" options={{ title: 'Tahmini Kâr' }} />
         <Stack.Screen name="ay-kapanisi" options={{ title: 'Ay Kapanışı' }} />
         <Stack.Screen name="gonder" options={{ title: 'Muhasebeciye Gönder' }} />
+        <Stack.Screen name="gonderimler" options={{ title: 'Gönderimler', ...largeTitle }} />
+        <Stack.Screen name="gonderim/[ay]" options={{ title: 'Gönderim' }} />
         <Stack.Screen name="firms" options={{ title: 'Firmalar', ...largeTitle }} />
         <Stack.Screen name="firm/[key]" options={{ title: 'Firma' }} />
         <Stack.Screen name="setup-trash" options={{ title: 'Çöp Kutusu' }} />

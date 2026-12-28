@@ -166,6 +166,7 @@ export default function AyKapanisiScreen() {
           <ListSection>
             <ListRow title="KDV Hesabını Gör" icon={{ sf: 'percent', ion: 'calculator', color: theme.teal }} chevron onPress={() => router.navigate('/kdv')} />
             <ListRow title="Muhasebeciye Gönder" icon={{ sf: 'paperplane.fill', ion: 'paper-plane', color: theme.blue }} chevron onPress={() => router.push('/gonder')} />
+            <ListRow title="Önceki Gönderimler" icon={{ sf: 'tray.full.fill', ion: 'file-tray-full', color: theme.green }} chevron onPress={() => router.push('/gonderimler')} />
           </ListSection>
         </>
       ) : null}

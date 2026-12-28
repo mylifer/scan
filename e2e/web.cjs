@@ -365,6 +365,33 @@ test('kontrol uyarısı: seçilenler "sorun değil" diye kapatılır, geri alın
   await close();
 });
 
+test('gönderimler: ay ay listelenir, tıklanınca o ayın fişleri açılır', async (b) => {
+  const ayAdi = (k) => new Date(`${isoDate(k, 15)}T12:00:00Z`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  const receipts = [
+    receipt('g1', 'KASIM BİR', isoDate(-2, 5), 100, { muhasebe_gonderildi_at: `${isoDate(-1, 3)}T09:00:00Z` }),
+    receipt('g2', 'KASIM İKİ', isoDate(-2, 6), 200, { muhasebe_gonderildi_at: `${isoDate(-1, 9)}T09:00:00Z` }),
+    receipt('g3', 'EKİM FİŞİ', isoDate(-3, 6), 300, { muhasebe_gonderildi_at: `${isoDate(-2, 4)}T09:00:00Z` }),
+    receipt('g4', 'BEKLEYEN', isoDate(0, 1), 400),
+  ];
+  const { page, errors, close } = await open(b, { receipts, extras: [] });
+  await page.getByRole('link', { name: 'Gönderimler' }).click();
+  const satir = page.getByRole('row', { name: `${ayAdi(-1)} Gönderimi` });
+  await satir.getByText('₺300,00').waitFor();
+  assert.equal(await page.getByRole('row', { name: / Gönderimi/ }).count(), 2);
+  assert.match(await page.locator('header').first().innerText(), /Gönderimler/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-w-gonderimler.png` });
+  await satir.click();
+  await page.waitForURL(/gonderimler\/\?ay=/);
+  await gorunur(page, 'KASIM BİR');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-w-gonderim.png` });
+  const ic = await govde(page);
+  assert.ok(ic.includes('KASIM İKİ') && !ic.includes('EKİM FİŞİ') && !ic.includes('BEKLEYEN'), ic);
+  await page.getByRole('row', { name: /KASIM BİR/ }).click();
+  await gorunur(page, /Muhasebeciye gönderildi ·/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('gönderim günü: geç işaretlenen fişe gerçek gün verilir', async (b) => {
   const { page, backend, errors, close } = await open(b, { receipts: [receipt('g', 'ESKİ FİRMA', isoDate(-2, 3), 100)], extras: [] });
   await page.getByRole('checkbox', { name: 'ESKİ FİRMA seç' }).click({ force: true });
