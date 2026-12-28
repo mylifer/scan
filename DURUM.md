@@ -9,7 +9,7 @@
 ## Şu an (28 Aralık 2026)
 
 - Yayın dalı `claude/pos-receipt-scanner-app-tk3b0z`, yayında **1.67.1** (telefon) ve **1.15.1** (web), 28 Aralık.
-- **1.68.0** (web 1.16.0) çalışma dalında (`claude/focused-darwin-skx70w`) hazır, testleri tamam: veri kontrolü
+- **1.68.0** (web 1.16.0, `bd7e8bd`) çalışma dalında (`claude/focused-darwin-skx70w`) hazır, testleri tamam: veri kontrolü
   uyarılarına "Sorun Değil" (`src/lib/kontrol.ts`). Yayın için kullanıcının onayı bekleniyor; TestFlight gerekmez.
 - 1.66.1 (derleme 10) TestFlight'ta; kullanıcı açıldığını doğruladı. 1.66.0'ın (derleme 9) açılış çökmesi
   birbirine uymayan hazır iPhone parçalarındandı, artık sabitler (`yerelSurumler.test.ts`).

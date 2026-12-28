@@ -16,6 +16,10 @@ Her sürümün yanındaki **commit kodu**, o sürüme geri dönmek için kullan�
 
 ---
 
+## 1.68.0 · Web 1.16.0 — `bd7e8bd`
+- **"Sorun Değil":** "Kontrol edilmesi gereken fişler" uyarısı (web) ve Ay Kapanışı'ndaki mükerrer ve hatalı VKN uyarıları (telefon ve web) tek tek ya da topluca kapatılabilir. Karar iki uygulamada da geçerlidir, hiçbir tutarı değiştirmez.
+- Aynı fişin yeni bir kaydı eklenirse uyarı geri gelir. Kararı geri almak için web'de "Geri Al"a basın ya da fişteki "mükerrer değil" / "VKN kontrol edildi" etiketini silin.
+
 ## 1.67.1 · Web 1.15.1 — `82c3c39`
 - **Hatalı VKN artık kaydı durdurmuyor (telefon ve web):** geçersiz numara silinir, fiş VKN'siz kaydedilir ve bu, kayıt mesajında yazar. Yapay zekânın yanlış okuduğu numara forma hiç yazılmaz; okunamayan VKN toplu onayda da fişi bekletmez.
 - **Düzeltme (telefon uygulaması):** fiş kaydedildikten sonra ekran boş kalabiliyordu; "Kaydetmeden Çık" da aynı nedenle takılabiliyordu.
